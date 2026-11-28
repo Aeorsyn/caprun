@@ -1,3 +1,4 @@
+use qrcode::{render::svg, QrCode};
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{BufRead, BufReader, Write};
@@ -60,6 +61,8 @@ pub struct OnionRouter {
     log_path: PathBuf,
     exit_nodes: Arc<RwLock<String>>,
     strict_nodes: Arc<RwLock<bool>>,
+    hs_enabled: Arc<RwLock<bool>>,
+    hs_auth: Arc<RwLock<bool>>,
 }
 
 impl Default for OnionRouter {
@@ -83,10 +86,12 @@ impl OnionRouter {
             torrc_path: base_dir.join("torrc"),
             pid_path: base_dir.join("tor.pid"),
             log_path: base_dir.join("tor.log"),
-            base_dir,
+            base_dir: base_dir.clone(),
             data_dir,
             exit_nodes: Arc::new(RwLock::new(String::new())),
             strict_nodes: Arc::new(RwLock::new(true)),
+            hs_enabled: Arc::new(RwLock::new(base_dir.join("opsdeck_hs").join("hostname").exists())),
+            hs_auth: Arc::new(RwLock::new(base_dir.join("opsdeck_hs").join("authorized_clients").join("caprun_mobile.auth").exists())),
         }
     }
 
@@ -307,6 +312,15 @@ impl OnionRouter {
         if !exit.is_empty() {
             cfg.push_str(&format!("ExitNodes {exit}\n"));
             cfg.push_str(&format!("StrictNodes {}\n", if strict { 1 } else { 0 }));
+        }
+        if *self.hs_enabled.read().unwrap() {
+            let hs_dir = self.base_dir.join("opsdeck_hs");
+            let _ = fs::create_dir_all(&hs_dir);
+            let _ = fs::set_permissions(&hs_dir, fs::Permissions::from_mode(0o700));
+            cfg.push_str(&format!(
+                "HiddenServiceDir {}\nHiddenServiceVersion 3\nHiddenServicePort 80 127.0.0.1:8095\n",
+                hs_dir.display()
+            ));
         }
         fs::write(&self.torrc_path, cfg).map_err(|e| format!("Failed writing torrc: {e}"))?;
         let _ = fs::set_permissions(&self.torrc_path, fs::Permissions::from_mode(0o600));
@@ -640,4 +654,199 @@ fn url_encode_q(s: &str) -> String {
         }
     }
     out
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OnionServiceStatus {
+    pub ok: bool,
+    pub enabled: bool,
+    pub running: bool,
+    pub onion_host: Option<String>,
+    pub onion_url: Option<String>,
+    pub client_auth_enabled: bool,
+    pub tor_browser_key: Option<String>,
+    pub auth_private_line: Option<String>,
+    pub svg_qr: Option<String>,
+    pub note: String,
+}
+
+impl OnionRouter {
+    pub fn hidden_service_status(&self) -> OnionServiceStatus {
+        let hs_dir = self.base_dir.join("opsdeck_hs");
+        let enabled = *self.hs_enabled.read().unwrap();
+        let auth_file = hs_dir.join("authorized_clients").join("caprun_mobile.auth");
+        let client_auth_enabled = auth_file.exists();
+        let onion_host = fs::read_to_string(hs_dir.join("hostname"))
+            .ok()
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty());
+        let onion_url = onion_host.as_ref().map(|h| format!("http://{h}"));
+        let priv_key = fs::read_to_string(self.base_dir.join("opsdeck_hs_client.key"))
+            .ok()
+            .map(|x| x.trim().to_string())
+            .filter(|x| !x.is_empty());
+
+        let auth_private_line = match (&onion_host, &priv_key, client_auth_enabled) {
+            (Some(host), Some(pk), true) => {
+                let stem = host.trim_end_matches(".onion");
+                Some(format!("{stem}:descriptor:x25519:{pk}"))
+            }
+            _ => None,
+        };
+        let svg_qr = onion_url.as_deref().and_then(render_onion_qr_svg);
+        let running = self.is_control_alive();
+
+        let note = if !enabled {
+            "Remote OpsDeck Onion Service is disabled.".into()
+        } else if !running {
+            "Configured; start Onion Router to publish descriptor.".into()
+        } else if onion_host.is_some() {
+            if client_auth_enabled {
+                "Published over Tor v3 with x25519 client authorization. Enter Tor Browser key on phone/remote client.".into()
+            } else {
+                "Published over Tor v3 (unauthenticated). Enable x25519 Client Auth for private access.".into()
+            }
+        } else {
+            "Waiting for Tor to publish v3 hostname...".into()
+        };
+
+        OnionServiceStatus {
+            ok: true,
+            enabled,
+            running,
+            onion_host,
+            onion_url,
+            client_auth_enabled,
+            tor_browser_key: if client_auth_enabled { priv_key } else { None },
+            auth_private_line,
+            svg_qr,
+            note,
+        }
+    }
+
+    pub fn enable_hidden_service(
+        &self,
+        require_auth: bool,
+        rotate_key: bool,
+    ) -> Result<OnionServiceStatus, String> {
+        let hs_dir = self.base_dir.join("opsdeck_hs");
+        let auth_dir = hs_dir.join("authorized_clients");
+        let auth_file = auth_dir.join("caprun_mobile.auth");
+        let key_file = self.base_dir.join("opsdeck_hs_client.key");
+
+        fs::create_dir_all(&hs_dir).map_err(|e| format!("mkdir opsdeck_hs failed: {e}"))?;
+        let _ = fs::set_permissions(&hs_dir, fs::Permissions::from_mode(0o700));
+
+        if require_auth {
+            fs::create_dir_all(&auth_dir).map_err(|e| format!("mkdir authorized_clients failed: {e}"))?;
+            let _ = fs::set_permissions(&auth_dir, fs::Permissions::from_mode(0o700));
+            if rotate_key || !auth_file.exists() || !key_file.exists() {
+                let (priv_b32, pub_b32) = generate_tor_v3_x25519_b32()?;
+                fs::write(&auth_file, format!("descriptor:x25519:{pub_b32}\n"))
+                    .map_err(|e| format!("write auth file failed: {e}"))?;
+                let _ = fs::set_permissions(&auth_file, fs::Permissions::from_mode(0o600));
+                fs::write(&key_file, format!("{priv_b32}\n"))
+                    .map_err(|e| format!("write client key failed: {e}"))?;
+                let _ = fs::set_permissions(&key_file, fs::Permissions::from_mode(0o600));
+            }
+        } else if auth_file.exists() {
+            let _ = fs::remove_file(&auth_file);
+        }
+
+        *self.hs_enabled.write().unwrap() = true;
+        *self.hs_auth.write().unwrap() = require_auth;
+        self.write_torrc()?;
+
+        if self.is_control_alive() {
+            self.control_cmd("SIGNAL RELOAD")?;
+        } else {
+            self.start(None, None)?;
+        }
+
+        for _ in 0..20 {
+            if hs_dir.join("hostname").exists() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(200));
+        }
+
+        Ok(self.hidden_service_status())
+    }
+
+    pub fn disable_hidden_service(&self) -> Result<OnionServiceStatus, String> {
+        *self.hs_enabled.write().unwrap() = false;
+        self.write_torrc()?;
+        if self.is_control_alive() {
+            let _ = self.control_cmd("SIGNAL RELOAD");
+        }
+        Ok(self.hidden_service_status())
+    }
+}
+
+fn generate_tor_v3_x25519_b32() -> Result<(String, String), String> {
+    let priv_out = Command::new("openssl")
+        .args(["genpkey", "-algorithm", "X25519", "-outform", "DER"])
+        .output()
+        .map_err(|e| format!("openssl X25519 keygen failed: {e}"))?;
+    if !priv_out.status.success() || priv_out.stdout.len() < 32 {
+        return Err(format!(
+            "openssl genpkey error: {}",
+            String::from_utf8_lossy(&priv_out.stderr).trim()
+        ));
+    }
+    let priv_der = priv_out.stdout;
+    let raw_priv = &priv_der[priv_der.len() - 32..];
+
+    let mut child = Command::new("openssl")
+        .args(["pkey", "-inform", "DER", "-pubout", "-outform", "DER"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("openssl pubkey spawn failed: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let _ = stdin.write_all(&priv_der);
+    }
+    let pub_out = child
+        .wait_with_output()
+        .map_err(|e| format!("openssl pubkey wait failed: {e}"))?;
+    if !pub_out.status.success() || pub_out.stdout.len() < 32 {
+        return Err(format!(
+            "openssl pubkey error: {}",
+            String::from_utf8_lossy(&pub_out.stderr).trim()
+        ));
+    }
+    let raw_pub = &pub_out.stdout[pub_out.stdout.len() - 32..];
+
+    Ok((base32_nopad(raw_priv), base32_nopad(raw_pub)))
+}
+
+fn base32_nopad(data: &[u8]) -> String {
+    const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+    let mut out = String::with_capacity((data.len() * 8 + 4) / 5);
+    let mut buf: u32 = 0;
+    let mut bits: u8 = 0;
+    for &b in data {
+        buf = (buf << 8) | (b as u32);
+        bits += 8;
+        while bits >= 5 {
+            bits -= 5;
+            out.push(ALPHA[((buf >> bits) & 0x1F) as usize] as char);
+        }
+    }
+    if bits > 0 {
+        out.push(ALPHA[((buf << (5 - bits)) & 0x1F) as usize] as char);
+    }
+    out
+}
+
+fn render_onion_qr_svg(data: &str) -> Option<String> {
+    let code = QrCode::new(data.as_bytes()).ok()?;
+    Some(
+        code.render::<svg::Color>()
+            .min_dimensions(190, 190)
+            .dark_color(svg::Color("#0f172a"))
+            .light_color(svg::Color("#ffffff"))
+            .build(),
+    )
 }

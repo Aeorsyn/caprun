@@ -76,6 +76,7 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
         <button class=warn id=chBtnDrop>XDP_DROP IP</button>
         <button id=chBtnPrism style="border-color:#10b981;color:#6ee7b7">Prism DNA + Lineage</button>
         <button id=chBtnSynth style="border-color:#f59e0b;color:#fde68a">Shadow Rule (LLM)</button>
+        <button id=chBtnJa4 style="border-color:#38bdf8;color:#bae6fd">JA4+ &amp; Stego</button>
       </div>
       <pre id=chDrOut></pre>
       <div id=prismRules style="margin-top:5px;font-size:10px;color:#cbd5e1"></div>
@@ -329,6 +330,20 @@ chv.onclick=(e)=>{
       renderPrismRules(d.rules||[]);
     } else { chDrOut.textContent=JSON.stringify(d,null,2); }
   };
+
+  chBtnJa4.onclick=async()=>{
+    chDrOut.textContent='Computing JA4/JA4S TLS fingerprint & LSB/EOF stego scan...';
+    const r=await fetch('/api/intel/flow',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flow_id:row.flow_id||0,proto:row.proto||'TCP',src:row.src||'',dst:row.dst||'',hex_fallback:row.hex||''})});
+    const d=await r.json();
+    if(d.ok){
+      const j=d.ja4;
+      const jtxt=j?`[${j.kind}] ${j.hash}\nStack: ${j.known_stack} | TLS ${j.tls_version} | SNI: ${j.sni||'none'} | ALPN: ${j.alpn||'none'} | Ciphers=${j.cipher_count} Exts=${j.ext_count}\nAnomalies: ${(j.anomalies||[]).join(', ')||'none'}`:'(No TLS ClientHello/ServerHello in captured slice)';
+      const st=d.stego;
+      const items=(st.items||[]).map(x=>`  • ${x.format} len=${x.media_len}B trailing=${x.trailing_bytes}B lsb_ent=${x.lsb_entropy} chi2=${x.chi_square_pov} score=${x.stego_score}/100 [${x.verdict}] ${x.trailing_preview||''}`).join('\n');
+      chDrOut.textContent=`=== JA4+ FINGERPRINT ===\n${jtxt}\n=== STEGO / COVERT SCAN (${st.scanned_bytes}B | WGSL=${st.wgsl_shader_ready} | IrisXe=${st.vulkan_broker_online}) ===\nVerdict: ${st.overall_verdict} (Max Score ${st.max_stego_score}/100)\n${items||'  (No carved media or insufficient bytes)'}`;
+    } else { chDrOut.textContent=JSON.stringify(d,null,2); }
+  };
+
   chBtnSynth.onclick=async()=>{
     chDrOut.textContent='Synthesizing Shadow-Mode containment rule via local llama-server (:8080)...';
     const r=await fetch('/api/prism/synthesize',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({flow_id:row.flow_id||0,proto:row.proto||'TCP',src:row.src||'',dst:row.dst||''})});
@@ -596,6 +611,30 @@ AllowedIPs = 0.0.0.0/0" style="width:100%;font-family:monospace;font-size:10px;b
           </div>
         </details>
 
+        
+        <!-- 1-Click Private Remote OpsDeck (.onion v3) -->
+        <details id=onionHsCard style="border-top:1px solid #1e293b;padding-top:6px">
+          <summary style="cursor:pointer;font-size:10px;color:#10b981;font-weight:bold">1-Click Remote OpsDeck (.onion v3 Hidden Service)</summary>
+          <div style="margin-top:5px;display:flex;flex-direction:column;gap:5px">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:4px">
+              <label style="font-size:10px;color:#cbd5e1;display:flex;align-items:center;gap:3px"><input id=hsReqAuth type=checkbox checked>x25519 Client Auth</label>
+              <div style="display:flex;gap:4px">
+                <button class=act style="padding:2px 7px;font-size:10px" onclick="enableOnionHs(false)">Enable .onion</button>
+                <button style="padding:2px 6px;font-size:10px" onclick="enableOnionHs(true)">Rotate Key</button>
+                <button class=warn style="padding:2px 6px;font-size:10px" onclick="disableOnionHs()">Disable</button>
+              </div>
+            </div>
+            <div id=hsStatusTxt style="font-size:10px;color:#94a3b8">Remote OpsDeck .onion service disabled.</div>
+            <div id=hsUrlBox style="display:none;background:#020617;border:1px solid #10b981;border-radius:4px;padding:6px;font-size:10px">
+              <div><b style="color:#10b981">OpsDeck .onion:</b> <code id=hsUrlVal style="word-break:break-all;color:#e2e8f0"></code></div>
+              <div id=hsKeyWrap style="margin-top:4px;display:none">
+                <b style="color:#fbbf24">Tor Browser Auth Key:</b> <code id=hsKeyVal style="word-break:break-all;color:#fde68a"></code>
+              </div>
+              <div id=hsQrBox style="margin-top:6px"></div>
+            </div>
+          </div>
+        </details>
+
         <!-- .onion Dark Web Inspector -->
         <div style="border-top:1px solid #1e293b;padding-top:6px;display:flex;flex-direction:column;gap:4px">
           <b style="font-size:10px;color:#e9d5ff">.onion v3 / Dark Web Inspector (Zero DNS Leak)</b>
@@ -606,6 +645,46 @@ AllowedIPs = 0.0.0.0/0" style="width:100%;font-family:monospace;font-size:10px;b
           <pre id=onionFetchOut style="display:none;max-height:140px;overflow:auto;font-size:10px;background:#020617;border:1px solid #334155;border-radius:4px;padding:5px"></pre>
           <div style="font-size:9px;color:#64748b">Browser launch: <code id=onionBrowserCmd style="color:#94a3b8;word-break:break-all"></code></div>
         </div>
+      </div>
+    </details>
+
+    
+    <!-- Mirage Adaptive LLM Tarpit & Decoy Listener -->
+    <details id=mirageCard class=vpn-card>
+      <summary style="cursor:pointer;color:#f43f5e;font-weight:bold">Mirage: Adaptive LLM Tarpit &amp; Decoy Listener</summary>
+      <div style="margin-top:6px;display:flex;flex-direction:column;gap:5px">
+        <div class=bar style="justify-content:space-between">
+          <span id=mirageBadge style="font-weight:bold;color:#94a3b8">MIRAGE: STOPPED</span>
+          <div class=bar style="gap:4px">
+            <button class=act style="padding:2px 7px;font-size:10px" onclick="startMirage()">Arm Listener</button>
+            <button class=warn style="padding:2px 7px;font-size:10px" onclick="stopMirage()">Stop</button>
+            <button style="padding:2px 6px;font-size:10px" onclick="clearMirage()">Clear</button>
+          </div>
+        </div>
+        <div style="display:flex;gap:4px">
+          <input id=mirBind value="0.0.0.0:2222" placeholder="Bind IP:Port" style="flex:1.4">
+          <select id=mirPersona style="flex:1;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:2px;font-size:10px">
+            <option value="http_env">HTTP /.env Decoy</option>
+            <option value="ssh">OpenSSH Tarpit</option>
+            <option value="redis">Redis Decoy</option>
+            <option value="raw">SMTP/Raw Tarpit</option>
+          </select>
+          <input id=mirDelay type=number value="250" min=20 max=2000 title="Tarpit delay (ms/chunk)" style="width:62px">
+        </div>
+        <label style="font-size:10px;color:#cbd5e1;display:flex;align-items:center;gap:4px"><input id=mirLlm type=checkbox checked>Hallucinate decoy replies via local llama-server (:8080)</label>
+        <div id=mirageHits style="max-height:160px;overflow:auto;background:#020617;border:1px solid #1e293b;border-radius:4px;padding:5px;font-size:10px;color:#cbd5e1">No trapped probes yet.</div>
+      </div>
+    </details>
+
+    <!-- Offline Image / File Stego Scanner -->
+    <details id=stegoFileCard class=vpn-card>
+      <summary style="cursor:pointer;color:#38bdf8;font-weight:bold">Stego Hunter: Scan Local Image / File (LSB + EOF)</summary>
+      <div style="margin-top:6px;display:flex;flex-direction:column;gap:5px">
+        <label style="border:1px dashed #38bdf8;border-radius:4px;padding:6px;text-align:center;cursor:pointer;color:#bae6fd;font-size:10px">
+          Drop / Select PNG, JPEG, GIF, WebP or binary to scan
+          <input type=file style="display:none" onchange="scanLocalStegoFile(this)">
+        </label>
+        <pre id=stegoFileOut style="display:none;max-height:130px;overflow:auto;font-size:10px;background:#020617;border:1px solid #334155;border-radius:4px;padding:5px"></pre>
       </div>
     </details>
 
@@ -654,7 +733,7 @@ function fmtBytes(b){
 function toggleVpnDrawer(force){
   const open = typeof force==='boolean' ? force : !vpnDrawer.classList.contains('open');
   vpnDrawer.classList.toggle('open', open);
-  if(open){ refreshVpnStatus(); refreshOnionStatus(); }
+  if(open){ refreshVpnStatus(); refreshOnionStatus(); refreshOnionHs(); refreshMirage(); }
 }
 function showVpnMsg(txt, isErr){
   vpnMsg.style.display='block';
@@ -961,9 +1040,112 @@ async function swapWgEndpoint(){
   showVpnMsg(d.ok ? d.output : d.error, !d.ok);
 }
 
+
+async function refreshOnionHs(){
+  try{
+    const r = await fetch('/api/onion/service/status');
+    const d = await r.json();
+    renderOnionHs(d);
+  }catch(e){}
+}
+function renderOnionHs(d){
+  hsStatusTxt.textContent = d.note || (d.enabled ? 'Enabled' : 'Disabled');
+  if(d.enabled && d.onion_url){
+    hsUrlBox.style.display='block';
+    hsUrlVal.textContent = d.onion_url;
+    if(d.client_auth_enabled && d.tor_browser_key){
+      hsKeyWrap.style.display='block';
+      hsKeyVal.textContent = d.tor_browser_key;
+    } else {
+      hsKeyWrap.style.display='none';
+    }
+    hsQrBox.innerHTML = d.svg_qr ? `<div style="background:#fff;padding:6px;border-radius:6px;display:inline-block">${d.svg_qr}</div>` : '';
+  } else {
+    hsUrlBox.style.display='none';
+  }
+}
+async function enableOnionHs(rotate){
+  hsStatusTxt.textContent = 'Publishing Tor v3 Hidden Service for :8095...';
+  const r = await fetch('/api/onion/service/enable',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({require_auth:hsReqAuth.checked,rotate_key:!!rotate})
+  });
+  const d = await r.json();
+  if(d.ok){ renderOnionHs(d); refreshOnionStatus(); showVpnMsg(`Remote OpsDeck live at ${d.onion_url||'pending'}`, false); }
+  else { showVpnMsg(d.error||'Failed to enable Onion Service', true); }
+}
+async function disableOnionHs(){
+  const r = await fetch('/api/onion/service/disable',{method:'POST'});
+  const d = await r.json();
+  if(d.ok){ renderOnionHs(d); showVpnMsg('Remote OpsDeck .onion service disabled.', false); }
+}
+
+async function refreshMirage(){
+  try{
+    const r = await fetch('/api/mirage/status');
+    const d = await r.json();
+    renderMirage(d);
+  }catch(e){}
+}
+function renderMirage(d){
+  mirageBadge.textContent = d.running ? `MIRAGE: ARMED (${d.bind_addr} • ${d.persona} • ${d.total_hits} hits)` : `MIRAGE: STOPPED (${d.total_hits} total hits)`;
+  mirageBadge.style.color = d.running ? '#f43f5e' : '#94a3b8';
+  if(d.hits && d.hits.length){
+    mirageHits.innerHTML = d.hits.slice().reverse().slice(0,20).map(x=>`
+      <div style="border-bottom:1px solid #1e293b;padding:4px 0">
+        <div><b style="color:#fb7185">${x.peer_addr}</b> [${x.persona}] • ${x.bytes_rx}B • tarpitted ${x.duration_ms}ms ${x.llm_generated?'<span style="color:#a855f7">[LLM]</span>':''}</div>
+        <div style="color:#94a3b8;font-size:9px;white-space:pre-wrap;word-break:break-all">RX: ${(x.probe_preview||'(empty)').replace(/</g,'&lt;')}</div>
+      </div>`).join('');
+  } else {
+    mirageHits.innerHTML = '<span style="color:#64748b">No trapped probes yet. Test with: <code>curl -v http://127.0.0.1:2222/.env</code></span>';
+  }
+}
+async function startMirage(){
+  const r = await fetch('/api/mirage/start',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({bind_addr:mirBind.value,persona:mirPersona.value,tarpit_ms:parseInt(mirDelay.value||'250',10),use_llm:mirLlm.checked})
+  });
+  const d = await r.json();
+  if(d.ok){ renderMirage(d); showVpnMsg(`Mirage armed on ${d.bind_addr} (${d.persona}).`, false); }
+  else { showVpnMsg(d.error||'Mirage start failed', true); }
+}
+async function stopMirage(){
+  const r = await fetch('/api/mirage/stop',{method:'POST'});
+  const d = await r.json();
+  if(d.ok){ renderMirage(d); showVpnMsg('Mirage listener stopped.', false); }
+}
+async function clearMirage(){
+  const r = await fetch('/api/mirage/clear',{method:'POST'});
+  const d = await r.json();
+  if(d.ok) renderMirage(d);
+}
+async function scanLocalStegoFile(inp){
+  const f = inp.files[0]; if(!f) return;
+  stegoFileOut.style.display='block';
+  stegoFileOut.textContent = `Scanning ${f.name} (${f.size} bytes)...`;
+  const buf = await f.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for(let i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+  const b64 = btoa(bin);
+  const r = await fetch('/api/intel/stego_scan',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({b64_data:b64})});
+  const d = await r.json();
+  if(d.ok){
+    const s = d.stego;
+    stegoFileOut.textContent = `File: ${f.name} (${s.scanned_bytes}B)
+Verdict: ${s.overall_verdict} (Score ${s.max_stego_score}/100)
+WGSL Shader: ${s.wgsl_shader_ready} | Iris Xe Broker: ${s.vulkan_broker_online}
+` +
+      (s.items||[]).map(i=>`• ${i.format} len=${i.media_len}B trailing=${i.trailing_bytes}B lsb_ent=${i.lsb_entropy} chi2=${i.chi_square_pov} [${i.verdict}] ${i.trailing_preview||''}`).join('\n');
+  } else { stegoFileOut.textContent = JSON.stringify(d,null,2); }
+  inp.value='';
+}
+
 refreshVpnStatus();
 refreshOnionStatus();
-setInterval(()=>{ refreshVpnStatus(); refreshOnionStatus(); }, 6000);
+refreshOnionHs();
+refreshMirage();
+setInterval(()=>{ refreshVpnStatus(); refreshOnionStatus(); refreshMirage(); }, 6000);
 </script>
 
 </body></html>

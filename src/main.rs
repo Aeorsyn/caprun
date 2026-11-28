@@ -9,6 +9,8 @@ mod tls_decrypt;
 mod prism;
 mod vpn;
 mod onion;
+mod ja4_stego;
+mod mirage;
 
 use anyhow::{bail, Context, Result};
 use blake3::Hasher;

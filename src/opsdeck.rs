@@ -51,6 +51,7 @@ struct SharedState {
     pub prism: crate::prism::PrismEngine,
     pub vpn: crate::vpn::VpnManager,
     pub onion: crate::onion::OnionRouter,
+    pub mirage: crate::mirage::MirageEngine,
 }
 
 fn push_event(st: &SharedState, line: String, x: u32, y: u32, amp: f32) {
@@ -150,6 +151,7 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         prism: crate::prism::PrismEngine::new(),
         vpn: crate::vpn::VpnManager::new(),
         onion: crate::onion::OnionRouter::new(),
+        mirage: crate::mirage::MirageEngine::new(),
 });
 
         // 1. Live AF_PACKET wire sniffer -> feeds BOTH Cortex 1 (STDP) and Cortex 2 (Chronovisor) + Spiderweb
@@ -241,6 +243,15 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/onion/exit_ip", get(api_onion_exit_ip))
         .route("/api/onion/fetch", post(api_onion_fetch))
         .route("/api/onion/relays", post(api_onion_relays))
+        .route("/api/onion/service/status", get(api_onion_hs_status))
+        .route("/api/onion/service/enable", post(api_onion_hs_enable))
+        .route("/api/onion/service/disable", post(api_onion_hs_disable))
+        .route("/api/intel/flow", post(api_intel_flow))
+        .route("/api/intel/stego_scan", post(api_intel_stego_scan))
+        .route("/api/mirage/status", get(api_mirage_status))
+        .route("/api/mirage/start", post(api_mirage_start))
+        .route("/api/mirage/stop", post(api_mirage_stop))
+        .route("/api/mirage/clear", post(api_mirage_clear))
             .with_state(state);
 
         println!("caprun 10-tab OpsDeck ({xdp_mode} | wire_sniffer={sniffer_ok}) -> http://localhost:{port}");
@@ -877,4 +888,154 @@ async fn api_onion_relays(
         })),
         Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
     }
+}
+
+#[derive(Deserialize)]
+struct OnionHsEnableReq {
+    require_auth: Option<bool>,
+    rotate_key: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct IntelFlowReq {
+    flow_id: u64,
+    proto: Option<String>,
+    src: Option<String>,
+    dst: Option<String>,
+    hex_fallback: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct StegoUploadReq {
+    b64_data: String,
+}
+
+#[derive(Deserialize)]
+struct MirageStartReq {
+    bind_addr: Option<String>,
+    persona: Option<String>,
+    tarpit_ms: Option<u64>,
+    use_llm: Option<bool>,
+}
+
+async fn api_onion_hs_status(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let onion = st.onion.clone();
+    let res = tokio::task::spawn_blocking(move || onion.hidden_service_status())
+        .await
+        .unwrap_or_else(|_| st.onion.hidden_service_status());
+    Json(serde_json::to_value(res).unwrap_or_default())
+}
+
+async fn api_onion_hs_enable(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<OnionHsEnableReq>,
+) -> Json<serde_json::Value> {
+    let onion = st.onion.clone();
+    let req_auth = r.require_auth.unwrap_or(true);
+    let rotate = r.rotate_key.unwrap_or(false);
+    let res = tokio::task::spawn_blocking(move || onion.enable_hidden_service(req_auth, rotate))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(val) => Json(serde_json::to_value(val).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_onion_hs_disable(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let onion = st.onion.clone();
+    let res = tokio::task::spawn_blocking(move || onion.disable_hidden_service())
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(val) => Json(serde_json::to_value(val).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_intel_flow(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<IntelFlowReq>,
+) -> Json<serde_json::Value> {
+    let found = if r.flow_id > 0 {
+        st.spiderweb.lock().unwrap().flow_payload_by_id(r.flow_id)
+    } else {
+        None
+    };
+
+    let (proto, src, dst, payload) = match found {
+        Some(t) => t,
+        None => {
+            let bytes = r
+                .hex_fallback
+                .as_deref()
+                .map(decode_hex_loose)
+                .unwrap_or_default();
+            (
+                r.proto.unwrap_or_else(|| "TCP".into()),
+                r.src.unwrap_or_default(),
+                r.dst.unwrap_or_default(),
+                bytes,
+            )
+        }
+    };
+
+    let report = crate::ja4_stego::analyze_flow(r.flow_id, &proto, &src, &dst, &payload);
+    Json(serde_json::to_value(report).unwrap_or_default())
+}
+
+async fn api_intel_stego_scan(Json(r): Json<StegoUploadReq>) -> Json<serde_json::Value> {
+    let raw = b64_decode_simple(&r.b64_data);
+    let rep = crate::ja4_stego::scan_stego_bytes(&raw);
+    Json(serde_json::json!({ "ok": true, "stego": rep }))
+}
+
+async fn api_mirage_status(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(st.mirage.status()).unwrap_or_default())
+}
+
+async fn api_mirage_start(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<MirageStartReq>,
+) -> Json<serde_json::Value> {
+    match st
+        .mirage
+        .start(
+            r.bind_addr.unwrap_or_else(|| "0.0.0.0:2222".into()),
+            r.persona.unwrap_or_else(|| "http_env".into()),
+            r.tarpit_ms.unwrap_or(250),
+            r.use_llm.unwrap_or(true),
+            st.http.clone(),
+            st.llm_url.clone(),
+        )
+        .await
+    {
+        Ok(s) => Json(serde_json::to_value(s).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_mirage_stop(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(st.mirage.stop()).unwrap_or_default())
+}
+
+async fn api_mirage_clear(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    st.mirage.clear_hits();
+    Json(serde_json::to_value(st.mirage.status()).unwrap_or_default())
+}
+
+fn decode_hex_loose(s: &str) -> Vec<u8> {
+    let hex: Vec<u8> = s
+        .bytes()
+        .filter(|b| b.is_ascii_hexdigit())
+        .collect();
+    let mut out = Vec::with_capacity(hex.len() / 2);
+    for pair in hex.chunks_exact(2) {
+        if let Ok(text) = std::str::from_utf8(pair) {
+            if let Ok(v) = u8::from_str_radix(text, 16) {
+                out.push(v);
+            }
+        }
+    }
+    out
 }

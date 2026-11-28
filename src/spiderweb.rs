@@ -628,3 +628,16 @@ impl Spiderweb {
             .collect()
     }
 }
+
+impl Spiderweb {
+    pub fn flow_payload_by_id(&self, flow_id: u64) -> Option<(String, String, String, Vec<u8>)> {
+        self.flows.values().find(|f| f.id == flow_id).map(|f| {
+            (
+                f.proto.clone(),
+                format!("{}:{}", f.src_ip, f.src_port),
+                format!("{}:{}", f.dst_ip, f.dst_port),
+                f.payload.clone(),
+            )
+        })
+    }
+}
