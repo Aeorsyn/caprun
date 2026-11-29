@@ -629,6 +629,7 @@ impl ForgeEngine {
     fn local_http_client(timeout_secs: u64) -> reqwest::Client {
         reqwest::Client::builder()
             .no_proxy()
+            .pool_max_idle_per_host(0)
             .connect_timeout(Duration::from_secs(5))
             .timeout(Duration::from_secs(timeout_secs))
             .build()
@@ -772,83 +773,83 @@ impl ForgeEngine {
     }
 
     async fn synthesize_llm_app(&self, prompt: &str, llm_url: &str) -> Result<String, String> {
-        let info = self.ensure_llm_ready(llm_url).await?;
-        let client = Self::local_http_client(120);
+        let sys = "You are AppForge. Output ONLY one ultra-compact self-contained HTML5 file (<!doctype html>...) with inline CSS and JS. No markdown fences or prose. Target under 850 tokens: short CSS/JS names, dark theme (#050811 bg, #38bdf8 accents, #e2e8f0 text), mobile-friendly, 100% functional offline using Canvas/SVG when graphical.";
+        let mut last_err = String::new();
 
-        let sys = "You are MegaFloppy, an ephemeral micro-app generator inside caprun. \
-Output ONLY a single self-contained HTML5 document (<!doctype html>...) with inline CSS and inline JavaScript. \
-No markdown code fences, no explanations before or after. \
-Use a clean dark monospace theme (#050811 background, #0b1222 cards, #38bdf8 accents, #e2e8f0 text, mobile-responsive). \
-Make every button and calculation genuinely functional offline with zero external CDN links.";
+        for attempt in 0..2 {
+            let info = self.ensure_llm_ready(llm_url).await?;
+            let client = Self::local_http_client(300);
+            let body = serde_json::json!({
+                "model": if info.model.is_empty() { "local" } else { info.model.as_str() },
+                "stream": true,
+                "temperature": 0.2,
+                "max_tokens": 2000,
+                "chat_template_kwargs": { "enable_thinking": false },
+                "messages": [
+                    { "role": "system", "content": sys },
+                    { "role": "user", "content": format!("Build a compact, functional single-file app for: {prompt}") }
+                ]
+            });
 
-        let model_id = if info.model.is_empty() {
-            "local".to_string()
-        } else {
-            info.model.clone()
-        };
+            let url = format!("{}/v1/chat/completions", info.endpoint.trim_end_matches('/'));
+            let mut resp = match client.post(&url).json(&body).send().await {
+                Ok(r) => r,
+                Err(e) => {
+                    last_err = format!("LLM request failed ({}): {e}", info.endpoint);
+                    if attempt == 0 {
+                        tokio::time::sleep(Duration::from_millis(600)).await;
+                        continue;
+                    }
+                    return Err(last_err);
+                }
+            };
 
-        let body = serde_json::json!({
-            "model": model_id,
-            "temperature": 0.2,
-            "max_tokens": 1600,
-            "messages": [
-                { "role": "system", "content": sys },
-                { "role": "user", "content": format!("Build a compact, fully functional single-file micro-app for: {prompt}") }
-            ]
-        });
+            let st = resp.status();
+            if !st.is_success() {
+                let txt = resp.text().await.unwrap_or_default();
+                return Err(format!("LLM HTTP {st}: {}", txt.chars().take(240).collect::<String>()));
+            }
 
-        let url = format!("{}/v1/chat/completions", info.endpoint.trim_end_matches('/'));
-        let resp = client
-            .post(&url)
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| format!("Local LLM ({}) request failed: {e}", info.endpoint))?;
+            let mut raw_buf = String::new();
+            let mut streamed = String::new();
+            let mut line_buf = String::new();
 
-        let status = resp.status();
-        let text = resp
-            .text()
-            .await
-            .map_err(|e| format!("Failed reading LLM response: {e}"))?;
-        if !status.is_success() {
-            return Err(format!(
-                "Local LLM ({}) returned HTTP {}: {}",
-                info.endpoint,
-                status,
-                text.chars().take(240).collect::<String>()
-            ));
+            while let Some(chunk) = resp.chunk().await.map_err(|e| format!("LLM stream interrupted: {e}"))? {
+                let piece = String::from_utf8_lossy(&chunk);
+                raw_buf.push_str(&piece);
+                line_buf.push_str(&piece);
+                while let Some(nl) = line_buf.find('\n') {
+                    let line = line_buf[..nl].trim().to_string();
+                    line_buf.drain(..=nl);
+                    if let Some(d) = line.strip_prefix("data:").map(str::trim) {
+                        if d.is_empty() || d == "[DONE]" { continue; }
+                        if let Ok(v) = serde_json::from_str::<serde_json::Value>(d) {
+                            if let Some(tok) = v["choices"][0]["delta"]["content"].as_str() {
+                                streamed.push_str(tok);
+                            }
+                        }
+                    }
+                }
+            }
+
+            let raw = if !streamed.trim().is_empty() {
+                streamed
+            } else if let Ok(v) = serde_json::from_str::<serde_json::Value>(&raw_buf) {
+                v["choices"][0]["message"]["content"].as_str().unwrap_or("").to_string()
+            } else {
+                String::new()
+            };
+
+            let raw = raw.trim();
+            if raw.is_empty() { return Err("Local LLM returned empty output.".into()); }
+            let no_think = raw.rfind("</think>").map(|i| raw[i + 8..].trim()).unwrap_or(raw);
+            let cleaned = no_think.trim_start_matches("```html").trim_start_matches("```").trim_end_matches("```").trim();
+            if cleaned.to_ascii_lowercase().contains("<html") || cleaned.to_ascii_lowercase().contains("<!doctype") {
+                return Ok(cleaned.to_string());
+            }
+            return Ok(format!("<!doctype html><html><head><meta charset=utf-8><style>body{{background:#050811;color:#e2e8f0;font-family:monospace;padding:14px}}</style></head><body>{cleaned}</body></html>"));
         }
-
-        let v: serde_json::Value = serde_json::from_str(&text)
-            .map_err(|e| format!("Invalid LLM JSON response: {e}"))?;
-
-        let raw = v["choices"][0]["message"]["content"]
-            .as_str()
-            .unwrap_or("")
-            .trim();
-        if raw.is_empty() {
-            return Err("Local LLM returned an empty response.".into());
-        }
-
-        // Strip <think>...</think> reasoning blocks if present, then markdown fences
-        let without_think = if let Some(end_t) = raw.rfind("</think>") {
-            raw[end_t + 8..].trim()
-        } else {
-            raw
-        };
-        let cleaned = without_think
-            .trim_start_matches("```html")
-            .trim_start_matches("```")
-            .trim_end_matches("```")
-            .trim();
-
-        if cleaned.to_ascii_lowercase().contains("<html") || cleaned.to_ascii_lowercase().contains("<!doctype") {
-            Ok(cleaned.to_string())
-        } else {
-            Ok(format!(
-                "<!doctype html><html><head><meta charset=utf-8><style>body{{background:#050811;color:#e2e8f0;font-family:monospace;padding:14px}}</style></head><body>{cleaned}</body></html>"
-            ))
-        }
+        Err(last_err)
     }
 }
 

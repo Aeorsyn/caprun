@@ -1,6 +1,6 @@
 # caprun — Kernel-Rate Network Telemetry, Privacy & Ephemeral App Suite
 
-`caprun` is a self-hosted Rust network telemetry, active defense, privacy routing, and on-demand micro-app suite built around an **11-tab Web OpsDeck (`:8095`)**. It combines **eBPF/XDP** wire-speed capture and **Vulkan WGSL** GPU compute with **WireGuard**, a **Tor Onion Router + Hardened Browser**, **local AI/STDP detectors**, **Sentinel Shield**, and **AppForge** (zero-byte ephemeral micro-apps).
+`caprun` is a self-hosted Rust network telemetry, active defense, privacy routing, and on-demand micro-app suite built around an **12-tab Web OpsDeck (`:8095`)**. It combines **eBPF/XDP** wire-speed capture and **Vulkan WGSL** GPU compute with **WireGuard**, a **Tor Onion Router + Hardened Browser**, **local AI/STDP detectors**, **Sentinel Shield**, and **AppForge** (zero-byte ephemeral micro-apps).
 
 ---
 
@@ -47,12 +47,19 @@
 ### 8. Tab 11: AppForge — Zero-Byte On-Demand Micro-Apps (`src/forge.rs`)
 Docked beside Tab 10 in the tab bar, **AppForge** materializes single-purpose micro-apps in RAM and wipes them back to 0 bytes on eject:
 * **Predictive Intent Bar & Instant Seed Cartridges (`< 50ms`):** Auto-detects intent or pasted emails/phones/JSON to launch **Ephemeral Email** (`curl smtps://` + MIME attachments or `mailto:`), **Dialer & SMS** (`tel:`/`sms:` + optional `adb`), **LAN File Drop** (16 MB RAM-only), **LAN Voice Call** (WebRTC P2P `iceServers: []`, zero cloud), and **JSON Workbench**.
-* **Automated `LlmSupervisor`:** Probes `llama-server` (`:8080`), falls back to Ollama (`:11434`), or auto-discovers `llama-server` + a local `.gguf` (`>= 50 MB`) to synthesize custom offline single-file HTML/JS micro-apps inside a sandboxed `<iframe>` with an explicit `postMessage` bridge whitelist.
+* **Automated `LlmSupervisor`:** Probes `llama-server` (`:8080`), falls back to Ollama (`:11434`), or auto-discovers `llama-server` + a local `.gguf` (`>= 50 MB`) and streams responses via SSE (`stream: true`, `enable_thinking: false`, 300s ceiling, zero-idle socket pooling, 1-shot auto-retry) to synthesize compact offline HTML5/Canvas/JS micro-apps inside a sandboxed `<iframe>` with an explicit `postMessage` bridge whitelist.
 * **Pin / Export / Eject:** Pin cartridges to `~/.config/caprun/floppy/`, export standalone `.html`, or eject to wipe RAM.
 
-### 9. LAN Session Auth, Hover Previews & Embedded PTY
-* **Single-Shot LAN Login Gate (`0.0.0.0:8095`):** Cookie-backed `HttpOnly; SameSite=Lax` auth (256-bit token, 12h TTL, 400 ms backoff) protecting all 11 tabs and `/api/*`. Defaults: `admin` / `toma` (override via `CAPRUN_USER` / `CAPRUN_PASS`).
-* **Pre-Click Hover Previews (`#caprunTip`):** Hover any tab, toggle, or action button across all 11 tabs for a brief description before clicking.
+### 9. Tab 12: SiliconSuite — Everyday Privacy, Network & Storage Tools (`src/silicon_suite.rs`)
+Docked beside `11. AppForge`, **SiliconSuite** bundles four zero-cloud, native-Rust utilities:
+* **CleanRoom (Metadata & PII Scrubber + Interactive Redactor):** Strips hidden JPEG (`APP1`–`APP15`/`COM`), PNG (`tEXt`/`iTXt`/`eXIf`/`tIME`), and PDF (`/Author`, `/Producer`, XMP) metadata in RAM with before/after SHA-256 hashes, scans text/files for emails, SSNs, phones, and Luhn credit cards, and includes a mouse/touch `<canvas>` redactor to permanently black-out or mosaic-pixelate faces and text before downloading.
+* **NetTruth (ISP Bufferbloat, Throttling & DNS Auditor):** Grades unloaded vs. loaded TCP latency (`A+`–`F`), measures throughput, checks for ISP DNS NXDOMAIN hijacking, and compares bare-ISP vs. WireGuard VPN runs to expose content throttling.
+* **PixelSieve (Offline Exact & Near-Duplicate Reclaimer):** Walks local directories at native Rust speed using SHA-256 exact hashing and perceptual image clustering to reclaim disk space with safe move-to-Trash cleanup.
+* **VaultAudit (Password Stress-Tester & Local Secret Scanner):** Estimates GPU-rig crack times offline (with optional zero-knowledge 5-char SHA-1 HIBP k-anonymity lookup) and sweeps local folders for exposed AWS keys, GitHub tokens, PEM private keys, and `.env` secrets.
+
+### 10. LAN Session Auth, Hover Previews & Embedded PTY
+* **Single-Shot LAN Login Gate (`0.0.0.0:8095`):** Cookie-backed `HttpOnly; SameSite=Lax` auth (256-bit token, 12h TTL, 400 ms backoff) protecting all 12 tabs and `/api/*`. Defaults: `admin` / `toma` (override via `CAPRUN_USER` / `CAPRUN_PASS`).
+* **Pre-Click Hover Previews (`#caprunTip`):** Hover any tab, toggle, or action button across all 12 tabs for a brief description before clicking.
 * **Embedded PTY Terminal:** Interactive local shell inside OpsDeck.
 
 ---
@@ -83,3 +90,4 @@ SSLKEYLOGFILE=/tmp/sslkeys.log nohup ./target/release/caprun opsdeck --iface wlo
 | **VPN & Mirage** | `GET /api/vpn/status`, `GET /api/mirage/status` |
 | **Onion & Radar** | `GET /api/onion/status`, `GET /api/onion/service/status`, `GET /api/onion/radar` |
 | **Sentinel Shield** | `GET /api/sentinel/agents`, `POST /api/sentinel/acr`, `GET /api/sentinel/dns/status`, `POST /api/sentinel/dns/clear` |
+| **SiliconSuite (Tab 12)** | `POST /api/suite/cleanroom/scrub`, `POST /api/suite/cleanroom/pii`, `POST /api/suite/nettruth/run`, `GET /api/suite/nettruth/history`, `POST /api/suite/pixelsieve/scan`, `POST /api/suite/pixelsieve/trash`, `POST /api/suite/vault/password`, `POST /api/suite/vault/secrets` |

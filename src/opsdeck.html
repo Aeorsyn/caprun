@@ -76,6 +76,17 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
 #caprunTip .ct-title{color:#38bdf8;font-weight:bold;font-size:11px;margin-bottom:3px;display:flex;justify-content:space-between;gap:8px}
 #caprunTip .ct-tag{color:#94a3b8;font-size:9px;text-transform:uppercase;letter-spacing:.5px}
 #caprunTip .ct-body{color:#cbd5e1;font-size:10.5px}
+
+#siliconSuiteOverlay{display:none;position:fixed;inset:0;z-index:10003;background:#050811;color:#e2e8f0;font-family:monospace;flex-direction:column}
+#siliconSuiteOverlay.open{display:flex}
+.ss-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#0b1222;border-bottom:1px solid #1e3a5f;flex-wrap:wrap}
+.ss-nav{display:flex;gap:6px;padding:8px 14px;background:#070d1a;border-bottom:1px solid #1e293b;flex-wrap:wrap}
+.ss-nav button.active{background:#065f46;border-color:#10b981;color:#ecfdf5}
+.ss-body{flex:1;overflow:auto;padding:14px}
+.ss-pane{display:none;max-width:980px;margin:0 auto}
+.ss-pane.active{display:block}
+.ss-card{background:#0b1222;border:1px solid #1e3a5f;border-radius:8px;padding:14px;margin-bottom:12px}
+.ss-pre{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:10px;font-size:11px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;color:#cbd5e1}
 </style></head><body>
 
 <div id=leftCol>
@@ -136,6 +147,7 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
     <button data-t="ng">9. Silicon Lab</button>
     <button data-t="sw" style="border-color:#a855f7;color:#e9d5ff">10. Spiderweb + iptraf</button>
   <button id="tab11AppForgeBtn" style="border-color:#38bdf8;color:#7dd3fc" onclick="toggleMegaFloppy(true)" title="On-Demand Micro-App Synthesizer (Email, Dialer/SMS, LAN Drop, LAN Voice, Custom LLM Apps)">11. AppForge</button>
+  <button id="tab12SuiteBtn" style="border-color:#10b981;color:#6ee7b7" onclick="toggleSiliconSuite(true)" title="Tab 12 SiliconSuite: CleanRoom Metadata/PII Scrubber, NetTruth ISP Auditor, PixelSieve Dedup, and VaultAudit">12. SiliconSuite</button>
   </div>
 
   <div id=t_kern class="tab on">
@@ -2459,6 +2471,453 @@ mfEject();
 
   document.addEventListener('pointerdown', hideTip, true);
   window.addEventListener('scroll', hideTip, true);
+})();
+</script>
+
+
+
+<div id="siliconSuiteOverlay">
+  <div class="ss-top">
+    <b style="color:#34d399;font-size:14px">TAB 12 // SILICONSUITE — CLEANROOM • NETTRUTH • PIXELSIEVE • VAULTAUDIT</b>
+    <button style="padding:4px 10px;font-size:11px" onclick="toggleSiliconSuite(false)">Back to OpsDeck</button>
+  </div>
+  <div class="ss-nav">
+    <button id="ssBtnClean" class="active" onclick="ssTab('clean')" title="Strip EXIF/XMP/PNG/PDF metadata and scan PII locally">1. CleanRoom (PII &amp; Metadata)</button>
+    <button id="ssBtnNet" onclick="ssTab('net')" title="Grade ISP bufferbloat, DNS hijacking, and Bare-vs-VPN throttling">2. NetTruth (ISP Auditor)</button>
+    <button id="ssBtnPixel" onclick="ssTab('pixel')" title="Find exact duplicates and near-duplicate photos offline">3. PixelSieve (Dedup)</button>
+    <button id="ssBtnVault" onclick="ssTab('vault')" title="Stress-test passwords and scan local folders for exposed API keys">4. VaultAudit (Secrets)</button>
+  </div>
+
+  <div class="ss-body">
+    <!-- 1. CLEANROOM -->
+    <div id="ssPaneClean" class="ss-pane active">
+      <div class="ss-card">
+        <h3 style="margin:0 0 8px;color:#38bdf8">CleanRoom — Zero-Cloud EXIF / PNG / PDF Metadata &amp; PII Scrubber</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px">
+          <input id="crFile" type="file" style="flex:1">
+          <button class="act" onclick="crScrubFile()" title="Strip hidden metadata in Rust RAM and generate a provably clean download">Scrub File</button>
+          <button id="crDlBtn" style="display:none;border-color:#10b981;color:#6ee7b7" onclick="crDownloadClean()">Download Clean Copy</button>
+        </div>
+        <div id="crOut" class="ss-pre">Select any JPEG, PNG, or PDF (from laptop or phone) to inspect &amp; strip hidden metadata locally.</div>
+      </div>
+      <div id="crRedactWrap" class="ss-card" style="display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <h4 style="margin:0;color:#38bdf8">Interactive Image Redactor (Drag to Black-Out or Pixelate)</h4>
+          <span id="crRedactCount" style="font-size:11px;color:#94a3b8">0 redaction box(es)</span>
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+          <select id="crMode" style="background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:5px 7px;font-family:monospace;font-size:11px" title="Choose solid black-out or irreversible pixel mosaic">
+            <option value="pixel">Mode: Pixelate (Mosaic)</option>
+            <option value="black">Mode: Solid Black-Out</option>
+          </select>
+          <select id="crBlockSize" style="background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:5px 7px;font-family:monospace;font-size:11px" title="Pixel block size for mosaic redaction">
+            <option value="10">Block: 10px (Fine)</option>
+            <option value="18" selected>Block: 18px (Faces/Text)</option>
+            <option value="28">Block: 28px (Heavy)</option>
+            <option value="40">Block: 40px (Ultra)</option>
+          </select>
+          <button onclick="crUndoBox()" title="Remove the last drawn redaction box">Undo</button>
+          <button class="warn" onclick="crClearBoxes()" title="Clear all redaction boxes">Clear</button>
+          <button class="act" style="border-color:#10b981;background:#065f46" onclick="crDownloadRedacted()" title="Flatten redactions into pixels and download with zero EXIF/PNG metadata">Download Redacted &amp; Clean Copy</button>
+        </div>
+        <div style="background:#020617;border:1px solid #1e3a5f;border-radius:6px;padding:6px;text-align:center;overflow:auto">
+          <canvas id="crCanvas" style="max-width:100%;height:auto;cursor:crosshair;touch-action:none;display:inline-block"></canvas>
+        </div>
+      </div>
+      <div class="ss-card">
+        <h4 style="margin:0 0 6px;color:#38bdf8">Quick Text PII Scanner (Emails, SSNs, Luhn Cards, Phones)</h4>
+        <textarea id="crText" rows="3" style="width:100%;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:5px;padding:7px;font-family:monospace;font-size:12px" placeholder="Paste text to check for exposed PII before sending..."></textarea>
+        <button class="act" style="margin-top:6px" onclick="crScanText()">Scan Text for PII</button>
+        <div id="crPiiOut" class="ss-pre" style="margin-top:6px">Idle.</div>
+      </div>
+    </div>
+
+    <!-- 2. NETTRUTH -->
+    <div id="ssPaneNet" class="ss-pane">
+      <div class="ss-card">
+        <h3 style="margin:0 0 8px;color:#38bdf8">NetTruth — Bufferbloat, ISP Throttling &amp; DNS Hijack Auditor</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button class="act" onclick="ntRunAudit()" title="Measure unloaded vs loaded latency (bufferbloat grade A+ to F), throughput, and DNS NXDOMAIN hijacking">Run Full ISP Audit</button>
+          <button onclick="ntLoadHist()">Refresh History</button>
+        </div>
+        <div id="ntOut" class="ss-pre">Click "Run Full ISP Audit". Run once on bare Wi-Fi and once with WireGuard ON to measure exact ISP throttling delta.</div>
+      </div>
+    </div>
+
+    <!-- 3. PIXELSIEVE -->
+    <div id="ssPanePixel" class="ss-pane">
+      <div class="ss-card">
+        <h3 style="margin:0 0 8px;color:#38bdf8">PixelSieve — Offline Exact &amp; Near-Duplicate Storage Reclaimer</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <input id="psPath" value="~/Pictures" style="flex:1;min-width:220px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:5px;padding:7px;font-family:monospace;font-size:12px">
+          <button class="act" onclick="psScan()" title="Walk folder in Rust using SHA-256 and perceptual image clustering">Scan Folder</button>
+        </div>
+        <div id="psSummary" style="font-size:11px;color:#34d399;margin-bottom:8px">Ready.</div>
+        <div id="psList" style="display:flex;flex-direction:column;gap:8px"></div>
+      </div>
+    </div>
+
+    <!-- 4. VAULTAUDIT -->
+    <div id="ssPaneVault" class="ss-pane">
+      <div class="ss-card">
+        <h3 style="margin:0 0 8px;color:#38bdf8">VaultAudit — Offline Password Stress-Tester</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:8px">
+          <input id="vaPw" type="password" placeholder="Enter password to test locally..." style="flex:1;min-width:200px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:5px;padding:7px;font-family:monospace;font-size:12px">
+          <label style="font-size:11px;display:flex;align-items:center;gap:4px"><input id="vaHibp" type="checkbox"> 5-Char Breach Check</label>
+          <button class="act" onclick="vaTestPw()" title="Estimate GPU rig crack time offline (optional zero-knowledge 5-char SHA-1 HIBP prefix lookup)">Stress-Test</button>
+        </div>
+        <div id="vaPwOut" class="ss-pre">Password stays in RAM and is never stored.</div>
+      </div>
+      <div class="ss-card">
+        <h3 style="margin:0 0 8px;color:#38bdf8">Local Folder Secret &amp; API Key Scanner</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px">
+          <input id="vaDir" value="~/caprun" style="flex:1;min-width:220px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:5px;padding:7px;font-family:monospace;font-size:12px">
+          <button class="act" onclick="vaScanSecrets()" title="Scan local source/config files for AWS keys, GitHub tokens, PEM keys, and .env secrets">Scan Secrets</button>
+        </div>
+        <div id="vaSecOut" class="ss-pre">Ready.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let crLastClean = null;
+
+function toggleSiliconSuite(open){
+  siliconSuiteOverlay.classList.toggle('open', !!open);
+}
+
+function ssTab(name){
+  const map = {clean:['ssBtnClean','ssPaneClean'], net:['ssBtnNet','ssPaneNet'], pixel:['ssBtnPixel','ssPanePixel'], vault:['ssBtnVault','ssPaneVault']};
+  for(const k in map){
+    document.getElementById(map[k][0]).classList.toggle('active', k===name);
+    document.getElementById(map[k][1]).classList.toggle('active', k===name);
+  }
+}
+
+async function crScrubFile(){
+  const f = crFile.files && crFile.files[0];
+  if(!f){ crOut.textContent='Choose a file first.'; return; }
+  crOut.textContent = `Scrubbing ${f.name} locally in Rust...`;
+  crDlBtn.style.display = 'none';
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  let bin = ''; for(let i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+  const r = await fetch('/api/suite/cleanroom/scrub',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({filename:f.name, b64:btoa(bin)})
+  });
+  const d = await r.json();
+  if(!d.ok){ crOut.textContent='Error: '+d.error; return; }
+  crLastClean = d;
+  crDlBtn.style.display = 'inline-block';
+  if(d.detected_type==='JPEG'||d.detected_type==='PNG') crLoadRedactorFromB64(d.clean_b64, d.detected_type==='PNG'?'image/png':'image/jpeg', d.filename);
+  crOut.textContent = [
+    `TYPE: ${d.detected_type} | ORIGINAL: ${d.orig_size} B -> CLEAN: ${d.clean_size} B (Removed ${d.bytes_removed} B)`,
+    `SHA-256 BEFORE: ${d.sha256_before}`,
+    `SHA-256 AFTER:  ${d.sha256_after}`,
+    '',
+    'METADATA STRIPPED / INSPECTED:',
+    ...(d.metadata_found||[]).map(x=>'  • '+x),
+    '',
+    'PII SCAN HITS:',
+    ...(d.pii_hits&&d.pii_hits.length ? d.pii_hits.map(x=>'  ! '+x) : ['  • None detected'])
+  ].join('\n');
+}
+
+function crDownloadClean(){
+  if(!crLastClean) return;
+  const bin = atob(crLastClean.clean_b64);
+  const arr = new Uint8Array(bin.length);
+  for(let i=0;i<bin.length;i++) arr[i]=bin.charCodeAt(i);
+  const blob = new Blob([arr], {type:'application/octet-stream'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'clean_' + crLastClean.filename;
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1500);
+}
+
+async function crScanText(){
+  const r = await fetch('/api/suite/cleanroom/pii',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({text:crText.value})
+  });
+  const d = await r.json();
+  crPiiOut.textContent = (d.hits && d.hits.length) ? d.hits.join('\n') : 'No emails, SSNs, Luhn cards, or phone numbers detected.';
+}
+
+async function ntRunAudit(){
+  ntOut.textContent = 'Running unloaded RTT -> concurrent download load -> loaded RTT -> DNS hijack check (~6s)...';
+  const r = await fetch('/api/suite/nettruth/run',{method:'POST'});
+  const d = await r.json();
+  ntOut.textContent = [
+    `BUFFERBLOAT GRADE: ${d.bufferbloat_grade} (${d.vpn_active ? 'WireGuard VPN ACTIVE' : 'Bare ISP'})`,
+    `Unloaded RTT: ${d.unloaded_ms} ms | Loaded RTT: ${d.loaded_ms} ms | Bloat Delta: +${d.bloat_delta_ms} ms | Jitter: ${d.jitter_ms} ms`,
+    `Throughput:   ${d.download_mbps} Mbps`,
+    `DNS Audit:    ${d.dns_hijack_detected ? 'ALERT — ' : 'OK — '}${d.dns_audit_note}`,
+    `Throttling:   ${d.vpn_delta_note}`
+  ].join('\n');
+}
+
+async function ntLoadHist(){
+  const r = await fetch('/api/suite/nettruth/history');
+  const d = await r.json();
+  const h = d.history || [];
+  ntOut.textContent = h.length ? h.slice().reverse().map(x =>
+    `[${new Date(x.ts*1000).toLocaleTimeString()}] ${x.vpn_active?'VPN':'ISP'} | Grade ${x.bufferbloat_grade} | +${x.bloat_delta_ms}ms | ${x.download_mbps} Mbps | ${x.dns_hijack_detected?'DNS-HIJACK':'DNS-OK'}`
+  ).join('\n') : 'No NetTruth runs recorded yet.';
+}
+
+async function psScan(){
+  psSummary.textContent = 'Scanning directory in Rust...';
+  psList.innerHTML = '';
+  const r = await fetch('/api/suite/pixelsieve/scan',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path:psPath.value})
+  });
+  const d = await r.json();
+  if(!d.ok){ psSummary.textContent='Error: '+d.error; return; }
+  psSummary.textContent = `Scanned ${d.files_scanned} files in ${d.elapsed_ms} ms | Exact groups: ${d.exact_groups} | Near-image groups: ${d.near_groups} | Reclaimable: ${(d.total_reclaim_bytes/1048576).toFixed(2)} MB`;
+  if(!d.groups || !d.groups.length){
+    psList.innerHTML = '<div style="color:#64748b;font-size:11px">No duplicates found.</div>';
+    return;
+  }
+  psList.innerHTML = d.groups.map((g, idx)=>`
+    <div style="background:#020617;border:1px solid #1e293b;border-radius:6px;padding:8px;font-size:11px">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <b style="color:${g.kind==='exact'?'#34d399':'#fbbf24'}">[${g.kind.toUpperCase()}] Reclaim ${(g.reclaim_bytes/1024).toFixed(1)} KB</b>
+        <button class="warn" style="padding:3px 8px;font-size:10px" onclick="psTrash(${idx})">Move ${g.dup_paths.length} Dup(s) to Trash</button>
+      </div>
+      <div style="color:#38bdf8;margin-top:4px">KEEP: ${g.keep_path}</div>
+      ${g.dup_paths.map(p=>`<div style="color:#94a3b8">DUP:  ${p}</div>`).join('')}
+    </div>`).join('');
+  window._psGroups = d.groups;
+}
+
+async function psTrash(idx){
+  const g = (window._psGroups||[])[idx];
+  if(!g) return;
+  const r = await fetch('/api/suite/pixelsieve/trash',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({paths:g.dup_paths})
+  });
+  const d = await r.json();
+  psSummary.textContent = d.ok ? d.message : ('Error: '+d.error);
+  psScan();
+}
+
+async function vaTestPw(){
+  vaPwOut.textContent = 'Running stress-test...';
+  const r = await fetch('/api/suite/vault/password',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({password:vaPw.value, check_hibp:vaHibp.checked})
+  });
+  const d = await r.json();
+  vaPwOut.textContent = [
+    `GRADE: ${d.grade} | Length: ${d.length} | Entropy: ${d.entropy_bits} bits`,
+    `Est. GPU Rig Crack Time (10B/s): ${d.gpu_crack_estimate}`,
+    d.hibp_pwned_count !== null && d.hibp_pwned_count !== undefined ? `HIBP Breach Count (5-char k-anon): ${d.hibp_pwned_count}` : 'HIBP Check: skipped (100% offline)',
+    '',
+    ...(d.warnings && d.warnings.length ? d.warnings.map(w=>'  ! '+w) : ['  • No weak patterns detected.'])
+  ].join('\n');
+}
+
+async function vaScanSecrets(){
+  vaSecOut.textContent = 'Scanning local files for exposed keys & tokens...';
+  const r = await fetch('/api/suite/vault/secrets',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({path:vaDir.value})
+  });
+  const d = await r.json();
+  if(!d.ok){ vaSecOut.textContent='Error: '+d.error; return; }
+  vaSecOut.textContent = `Scanned ${d.files_scanned} text files in ${d.elapsed_ms} ms — ${d.hits.length} finding(s):\n\n` +
+    (d.hits.length ? d.hits.map(x=>`[${x.kind}] ${x.file}:${x.line} -> ${x.preview}`).join('\n') : 'No exposed secrets detected.');
+}
+</script>
+
+
+
+<script>
+(function initCleanRoomRedactor(){
+  let baseImg = null;
+  let baseMime = 'image/png';
+  let baseName = 'image.png';
+  let boxes = [];
+  let drag = null;
+
+  const canvas = document.getElementById('crCanvas');
+  const wrap = document.getElementById('crRedactWrap');
+  const countEl = document.getElementById('crRedactCount');
+  const fileEl = document.getElementById('crFile');
+  if(!canvas || !wrap) return;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+  function updateCount(){
+    if(countEl) countEl.textContent = `${boxes.length} redaction box(es) • ${canvas.width}x${canvas.height}px`;
+  }
+
+  function applyPixelate(x, y, w, h, bs){
+    const rx = Math.max(0, Math.floor(x));
+    const ry = Math.max(0, Math.floor(y));
+    const rw = Math.min(canvas.width - rx, Math.ceil(w));
+    const rh = Math.min(canvas.height - ry, Math.ceil(h));
+    if(rw < 2 || rh < 2) return;
+    const imgData = ctx.getImageData(rx, ry, rw, rh);
+    const d = imgData.data;
+    const step = Math.max(4, bs | 0);
+    for(let by = 0; by < rh; by += step){
+      for(let bx = 0; bx < rw; bx += step){
+        let r = 0, g = 0, b = 0, n = 0;
+        const my = Math.min(rh, by + step);
+        const mx = Math.min(rw, bx + step);
+        for(let py = by; py < my; py++){
+          for(let px = bx; px < mx; px++){
+            const idx = (py * rw + px) * 4;
+            r += d[idx]; g += d[idx+1]; b += d[idx+2]; n++;
+          }
+        }
+        r = (r / n) | 0; g = (g / n) | 0; b = (b / n) | 0;
+        for(let py = by; py < my; py++){
+          for(let px = bx; px < mx; px++){
+            const idx = (py * rw + px) * 4;
+            d[idx] = r; d[idx+1] = g; d[idx+2] = b; d[idx+3] = 255;
+          }
+        }
+      }
+    }
+    ctx.putImageData(imgData, rx, ry);
+  }
+
+  function render(includePreview){
+    if(!baseImg) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(baseImg, 0, 0, canvas.width, canvas.height);
+    for(const b of boxes){
+      if(b.mode === 'black'){
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(b.x, b.y, b.w, b.h);
+      } else {
+        applyPixelate(b.x, b.y, b.w, b.h, b.block);
+      }
+    }
+    if(includePreview && drag){
+      const x = Math.min(drag.x0, drag.x1);
+      const y = Math.min(drag.y0, drag.y1);
+      const w = Math.abs(drag.x1 - drag.x0);
+      const h = Math.abs(drag.y1 - drag.y0);
+      ctx.save();
+      ctx.strokeStyle = '#38bdf8';
+      ctx.lineWidth = Math.max(2, canvas.width / 350);
+      ctx.setLineDash([8, 5]);
+      ctx.strokeRect(x, y, w, h);
+      ctx.fillStyle = 'rgba(56,189,248,0.18)';
+      ctx.fillRect(x, y, w, h);
+      ctx.restore();
+    }
+  }
+
+  function canvasPt(e){
+    const rect = canvas.getBoundingClientRect();
+    return {
+      x: (e.clientX - rect.left) * (canvas.width / rect.width),
+      y: (e.clientY - rect.top) * (canvas.height / rect.height)
+    };
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if(!baseImg || (e.button !== undefined && e.button !== 0)) return;
+    const p = canvasPt(e);
+    drag = { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+    try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+    render(true);
+  });
+
+  canvas.addEventListener('pointermove', (e) => {
+    if(!drag) return;
+    const p = canvasPt(e);
+    drag.x1 = p.x; drag.y1 = p.y;
+    render(true);
+  });
+
+  function finishDrag(e){
+    if(!drag) return;
+    try{ canvas.releasePointerCapture(e.pointerId); }catch(err){}
+    const x = Math.min(drag.x0, drag.x1);
+    const y = Math.min(drag.y0, drag.y1);
+    const w = Math.abs(drag.x1 - drag.x0);
+    const h = Math.abs(drag.y1 - drag.y0);
+    drag = null;
+    if(w >= 6 && h >= 6){
+      boxes.push({
+        x, y, w, h,
+        mode: document.getElementById('crMode').value,
+        block: parseInt(document.getElementById('crBlockSize').value || '18', 10)
+      });
+      updateCount();
+    }
+    render(false);
+  }
+
+  canvas.addEventListener('pointerup', finishDrag);
+  canvas.addEventListener('pointercancel', finishDrag);
+
+  function loadUrl(url, mime, name){
+    const img = new Image();
+    img.onload = () => {
+      baseImg = img;
+      baseMime = mime || 'image/png';
+      baseName = name || 'image.png';
+      boxes = [];
+      canvas.width = img.naturalWidth;
+      canvas.height = img.naturalHeight;
+      wrap.style.display = 'block';
+      updateCount();
+      render(false);
+    };
+    img.src = url;
+  }
+
+  window.crLoadRedactorFromB64 = function(b64, mime, name){
+    loadUrl('data:' + mime + ';base64,' + b64, mime, name);
+  };
+
+  window.crUndoBox = function(){
+    if(boxes.length){ boxes.pop(); updateCount(); render(false); }
+  };
+
+  window.crClearBoxes = function(){
+    boxes = []; updateCount(); render(false);
+  };
+
+  window.crDownloadRedacted = function(){
+    if(!baseImg) return;
+    render(false);
+    const outMime = baseMime === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+    const ext = outMime === 'image/jpeg' ? '.jpg' : '.png';
+    const stem = baseName.replace(/\.[^.]+$/, '');
+    canvas.toBlob((blob) => {
+      if(!blob) return;
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'redacted_clean_' + stem + ext;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    }, outMime, 0.92);
+  };
+
+  // Auto-load image into redactor immediately upon file pick
+  if(fileEl){
+    fileEl.addEventListener('change', () => {
+      const f = fileEl.files && fileEl.files[0];
+      if(f && /^image\/(jpeg|png|webp)$/i.test(f.type)){
+        const reader = new FileReader();
+        reader.onload = () => loadUrl(reader.result, f.type, f.name);
+        reader.readAsDataURL(f);
+      } else {
+        wrap.style.display = 'none';
+      }
+    });
+  }
 })();
 </script>
 

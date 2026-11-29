@@ -13,6 +13,7 @@ mod ja4_stego;
 mod mirage;
 mod sentinel;
 mod forge;
+mod silicon_suite;
 
 use anyhow::{bail, Context, Result};
 use blake3::Hasher;

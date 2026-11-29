@@ -54,6 +54,7 @@ struct SharedState {
     pub mirage: crate::mirage::MirageEngine,
     pub sentinel: crate::sentinel::SentinelEngine,
     pub forge: crate::forge::ForgeEngine,
+    pub suite: crate::silicon_suite::SiliconSuite,
 }
 
 fn push_event(st: &SharedState, line: String, x: u32, y: u32, amp: f32) {
@@ -156,6 +157,7 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         mirage: crate::mirage::MirageEngine::new(),
         sentinel: crate::sentinel::SentinelEngine::new(),
         forge: crate::forge::ForgeEngine::new(),
+        suite: crate::silicon_suite::SiliconSuite::new(),
 });
 
         // 1. Live AF_PACKET wire sniffer -> feeds BOTH Cortex 1 (STDP) and Cortex 2 (Chronovisor) + Spiderweb
@@ -287,6 +289,14 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/forge/rtc/signal", post(api_forge_rtc_signal))
         .route("/api/forge/rtc/poll", post(api_forge_rtc_poll))
         .route("/api/forge/llm/ensure", post(api_forge_llm_ensure))
+        .route("/api/suite/cleanroom/scrub", post(api_suite_cleanroom_scrub))
+        .route("/api/suite/cleanroom/pii", post(api_suite_cleanroom_pii))
+        .route("/api/suite/nettruth/run", post(api_suite_nettruth_run))
+        .route("/api/suite/nettruth/history", get(api_suite_nettruth_history))
+        .route("/api/suite/pixelsieve/scan", post(api_suite_pixelsieve_scan))
+        .route("/api/suite/pixelsieve/trash", post(api_suite_pixelsieve_trash))
+        .route("/api/suite/vault/password", post(api_suite_vault_password))
+        .route("/api/suite/vault/secrets", post(api_suite_vault_secrets))
             .layer(axum::middleware::from_fn(auth_middleware))
         .with_state(state);
 
@@ -1763,5 +1773,94 @@ async fn api_forge_llm_ensure(State(st): State<Arc<SharedState>>) -> Json<serde_
     match st.forge.ensure_llm_ready(&st.llm_url).await {
         Ok(info) => Json(serde_json::json!({ "ok": true, "llm": info })),
         Err(e) => Json(serde_json::json!({ "ok": false, "error": e, "llm": st.forge.status().llm })),
+    }
+}
+
+// ==================== TAB 12: SILICONSUITE API ====================
+
+#[derive(Deserialize)]
+struct SuiteScrubReq { filename: String, b64: String }
+#[derive(Deserialize)]
+struct SuiteTextReq { text: String }
+#[derive(Deserialize)]
+struct SuitePathReq { path: String }
+#[derive(Deserialize)]
+struct SuiteTrashReq { paths: Vec<String> }
+#[derive(Deserialize)]
+struct SuitePwReq { password: String, check_hibp: Option<bool> }
+
+async fn api_suite_cleanroom_scrub(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SuiteScrubReq>,
+) -> Json<serde_json::Value> {
+    let suite = st.suite.clone();
+    let res = tokio::task::spawn_blocking(move || suite.cleanroom_scrub(&r.filename, &r.b64))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(rep) => Json(serde_json::to_value(rep).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_suite_cleanroom_pii(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SuiteTextReq>,
+) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "ok": true, "hits": st.suite.cleanroom_scan_text(&r.text) }))
+}
+
+async fn api_suite_nettruth_run(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let rep = st.suite.nettruth_audit().await;
+    Json(serde_json::to_value(rep).unwrap_or_default())
+}
+
+async fn api_suite_nettruth_history(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "ok": true, "history": st.suite.nettruth_history() }))
+}
+
+async fn api_suite_pixelsieve_scan(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SuitePathReq>,
+) -> Json<serde_json::Value> {
+    let suite = st.suite.clone();
+    let res = tokio::task::spawn_blocking(move || suite.pixelsieve_scan(&r.path))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(rep) => Json(serde_json::to_value(rep).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_suite_pixelsieve_trash(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SuiteTrashReq>,
+) -> Json<serde_json::Value> {
+    match st.suite.pixelsieve_trash(&r.paths) {
+        Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_suite_vault_password(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SuitePwReq>,
+) -> Json<serde_json::Value> {
+    let rep = st.suite.vaultaudit_password(&r.password, r.check_hibp.unwrap_or(false)).await;
+    Json(serde_json::to_value(rep).unwrap_or_default())
+}
+
+async fn api_suite_vault_secrets(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SuitePathReq>,
+) -> Json<serde_json::Value> {
+    let suite = st.suite.clone();
+    let res = tokio::task::spawn_blocking(move || suite.vaultaudit_scan_secrets(&r.path))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(rep) => Json(serde_json::to_value(rep).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
     }
 }
