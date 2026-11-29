@@ -52,6 +52,30 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
 @keyframes caprunPulse{0%{box-shadow:0 0 0 0 rgba(239,68,68,.75)}70%{box-shadow:0 0 0 10px rgba(239,68,68,0)}100%{box-shadow:0 0 0 0 rgba(239,68,68,0)}}
 #vpnPill.targeted{border-color:#ef4444!important;background:#450a0a!important;animation:caprunPulse 1.3s infinite}
 #vpnPill.elevated{border-color:#f59e0b!important;background:#451a03!important}
+
+#megaFloppyOverlay{display:none;position:fixed;inset:0;z-index:10002;background:#050811;color:#e2e8f0;font-family:monospace;flex-direction:column}
+#megaFloppyOverlay.open{display:flex}
+.mf-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;background:#0b1222;border-bottom:1px solid #1e3a5f;flex-wrap:wrap}
+.mf-bar{display:flex;gap:6px;padding:10px 14px;background:#070d1a;border-bottom:1px solid #1e293b;flex-wrap:wrap;align-items:center}
+.mf-bar input{flex:1;min-width:220px;background:#020617;color:#e2e8f0;border:1px solid #38bdf8;border-radius:6px;padding:9px 11px;font-family:monospace;font-size:13px}
+.mf-chips{display:flex;gap:6px;padding:6px 14px;background:#050811;border-bottom:1px solid #1e293b;flex-wrap:wrap;align-items:center;font-size:10px}
+.mf-chip{background:#0f172a;color:#bae6fd;border:1px solid #1e3a5f;border-radius:999px;padding:3px 9px;cursor:pointer;font-family:monospace;font-size:10px}
+.mf-chip:hover{background:#0284c7;color:#fff}
+.mf-main{flex:1;display:grid;grid-template-columns:1fr 270px;min-height:0}
+@media(max-width:860px){.mf-main{grid-template-columns:1fr;grid-template-rows:1fr auto}}
+#mfFrame{width:100%;height:100%;border:none;background:#050811}
+.mf-side{background:#0b1222;border-left:1px solid #1e3a5f;padding:10px;overflow:auto;display:flex;flex-direction:column;gap:8px;font-size:11px}
+
+#vpnPill{cursor:grab;user-select:none;touch-action:none;max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:inline-flex;align-items:center;gap:5px}
+#vpnPill.dragging{cursor:grabbing;opacity:.92;box-shadow:0 8px 24px rgba(0,0,0,.65)}
+#vpnPill .pill-grip{color:#64748b;font-weight:bold;letter-spacing:-1px;flex-shrink:0}
+#vpnPillTxt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+#caprunTip{position:fixed;z-index:20000;pointer-events:none;opacity:0;transform:translateY(4px);transition:opacity .12s ease,transform .12s ease;max-width:290px;background:#07101f;color:#e2e8f0;border:1px solid #38bdf8;border-radius:7px;padding:8px 10px;font-family:monospace;font-size:11px;line-height:1.4;box-shadow:0 10px 28px rgba(0,0,0,.72)}
+#caprunTip.show{opacity:1;transform:translateY(0)}
+#caprunTip .ct-title{color:#38bdf8;font-weight:bold;font-size:11px;margin-bottom:3px;display:flex;justify-content:space-between;gap:8px}
+#caprunTip .ct-tag{color:#94a3b8;font-size:9px;text-transform:uppercase;letter-spacing:.5px}
+#caprunTip .ct-body{color:#cbd5e1;font-size:10.5px}
 </style></head><body>
 
 <div id=leftCol>
@@ -111,6 +135,7 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
     <button data-t="jtr">8. JtR + KDF</button>
     <button data-t="ng">9. Silicon Lab</button>
     <button data-t="sw" style="border-color:#a855f7;color:#e9d5ff">10. Spiderweb + iptraf</button>
+  <button id="tab11AppForgeBtn" style="border-color:#38bdf8;color:#7dd3fc" onclick="toggleMegaFloppy(true)" title="On-Demand Micro-App Synthesizer (Email, Dialer/SMS, LAN Drop, LAN Voice, Custom LLM Apps)">11. AppForge</button>
   </div>
 
   <div id=t_kern class="tab on">
@@ -479,7 +504,7 @@ jget('/api/status',xdpOut); loadBA(); genH();
       <b style="color:#38bdf8;font-size:13px">WireGuard Tunnel Control</b>
       <div id=vpnToolsInfo style="font-size:10px;color:#94a3b8">Checking wg / awg...</div>
     </div>
-    <button onclick="toggleVpnDrawer(false)" style="padding:3px 9px">Close</button>
+    <div style="display:flex;gap:5px"><button class=warn onclick="caprunLogout()" style="padding:3px 8px">Logout</button><button onclick="toggleVpnDrawer(false)" style="padding:3px 9px">Close</button></div>
   </div>
 
   <div class=vpn-body>
@@ -840,6 +865,7 @@ function fmtBytes(b){
   if(b>=1024) return (b/1024).toFixed(1)+' KB';
   return b+' B';
 }
+async function caprunLogout(){ await fetch('/api/auth/logout',{method:'POST'}); window.location.href='/login'; }
 function toggleVpnDrawer(force){
   const open = typeof force==='boolean' ? force : !vpnDrawer.classList.contains('open');
   vpnDrawer.classList.toggle('open', open);
@@ -1534,6 +1560,906 @@ refreshMirage();
 refreshDnsSinkhole();
 refreshOnionRadar();
 setInterval(()=>{ refreshVpnStatus(); refreshOnionStatus(); refreshMirage(); refreshDnsSinkhole(); refreshOnionRadar(); }, 6000);
+</script>
+
+
+<div id=megaFloppyOverlay>
+  <div class=mf-top>
+    <div style="display:flex;align-items:center;gap:10px">
+      <b style="color:#38bdf8;font-size:14px">TAB 11 // APPFORGE — ON-DEMAND MICRO-APPS</b>
+      <span id=mfMeta style="font-size:11px;color:#34d399">Idle — 0 bytes loaded</span>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap">
+      <button class=act style="padding:4px 9px;font-size:11px" onclick="mfPinCurrent()">Pin Cartridge</button>
+      <button style="padding:4px 9px;font-size:11px" onclick="mfExportCurrent()">Export HTML</button>
+      <button class=warn style="padding:4px 9px;font-size:11px" onclick="mfEject()">Eject (Wipe)</button>
+      <button style="padding:4px 10px;font-size:11px" onclick="toggleMegaFloppy(false)">Back to 10-Tab OpsDeck</button>
+    </div>
+  </div>
+
+  <div class=mf-bar>
+    <input id=mfPrompt placeholder="Type what you need... e.g. 'send an email to bob@x.com', 'text 810-555-0199', 'LAN file drop', 'subnet calculator'" oninput="mfPredict(this.value)" onkeydown="if(event.key==='Enter') mfMaterialize(false)">
+    <button class=act style="padding:8px 14px" onclick="mfMaterialize(false)">Materialize</button>
+    <button style="padding:8px 11px;border-color:#c084fc;color:#e9d5ff" title="Force fresh custom app generation via local llama-server (:8080)" onclick="mfMaterialize(true)">Force LLM</button>
+  </div>
+
+  <div class=mf-chips>
+    <span style="color:#64748b">Instant Seeds:</span>
+    <button class=mf-chip onclick="mfQuick('send an email')">Email Client</button>
+    <button class=mf-chip onclick="mfQuick('lan voice call')">LAN Voice Call</button>
+    <button class=mf-chip onclick="mfQuick('call or text someone')">Dialer / SMS</button>
+    <button class=mf-chip onclick="mfQuick('LAN file drop')">LAN File Drop</button>
+    <button class=mf-chip onclick="mfQuick('json viewer')">JSON Workbench</button>
+    <button class=mf-chip onclick="mfQuick('CIDR subnet calculator with IP range and mask breakdown', true)">Subnet Calc (LLM)</button>
+    <button class=mf-chip onclick="mfQuick('quick invoice generator with print button', true)">Invoice Maker (LLM)</button>
+    <span id=mfPredictBadge style="margin-left:auto;color:#fbbf24"></span>
+  </div>
+
+  <div class=mf-main>
+    <iframe id=mfFrame sandbox="allow-scripts allow-forms allow-downloads allow-popups"></iframe>
+    <audio id=mfRtcAudio autoplay playsinline style="display:none"></audio>
+    <div class=mf-side>
+      <div style="background:#020617;border:1px solid #1e293b;border-radius:6px;padding:7px;display:flex;flex-direction:column;gap:5px">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <b style="color:#c084fc;font-size:11px">Local LLM Engine</b>
+          <button style="padding:2px 7px;font-size:9px;border-color:#c084fc;color:#e9d5ff" onclick="mfEnsureLlm()">Auto-Start / Check</button>
+        </div>
+        <div id=mfLlmStat style="font-size:10px;color:#94a3b8">Checking local LLM...</div>
+      </div>
+      <div style="font-weight:bold;color:#38bdf8">Pinned Floppy Cartridges</div>
+      <div id=mfSavedList style="display:flex;flex-direction:column;gap:5px;color:#94a3b8">Loading...</div>
+
+      <details style="border-top:1px solid #1e293b;padding-top:8px;margin-top:4px">
+        <summary style="cursor:pointer;color:#fbbf24;font-weight:bold">Host Bridge Settings (SMTP / ADB)</summary>
+        <div style="margin-top:6px;display:flex;flex-direction:column;gap:5px">
+          <div id=mfBridgeStat style="font-size:10px;color:#94a3b8">Checking bridges...</div>
+          <input id=mfSmtpHost placeholder="SMTP Host (e.g. smtp.gmail.com)" style="padding:5px;font-size:10px">
+          <input id=mfSmtpPort type=number value="465" placeholder="Port (465 or 587)" style="padding:5px;font-size:10px">
+          <input id=mfSmtpUser placeholder="SMTP Username / Email" style="padding:5px;font-size:10px">
+          <input id=mfSmtpPass type=password placeholder="App Password (stored chmod 0600)" style="padding:5px;font-size:10px">
+          <button class=act style="padding:4px 8px;font-size:10px" onclick="mfSaveSmtp()">Save SMTP Bridge</button>
+        </div>
+      </details>
+    </div>
+  </div>
+</div>
+
+<script>
+let mfCurrent = null;
+
+function toggleMegaFloppy(open){
+  megaFloppyOverlay.classList.toggle('open', !!open);
+  if(open){
+    mfRefreshStatus();
+    setTimeout(()=>mfPrompt.focus(), 60);
+  }
+}
+
+function mfPredict(val){
+  const v=(val||'').trim();
+  if(!v){ mfPredictBadge.textContent=''; return; }
+  if(/\S+@\S+\.\S+/.test(v)) mfPredictBadge.textContent='Predicted: Email Client (recipient pre-filled)';
+  else if(/\+?\d[\d\-\s]{6,}/.test(v)) mfPredictBadge.textContent='Predicted: Dialer & SMS (number pre-filled)';
+  else if(v.startsWith('{') || v.startsWith('[')) mfPredictBadge.textContent='Predicted: JSON Workbench';
+  else if(/email|mail/i.test(v)) mfPredictBadge.textContent='Predicted: Ephemeral Email Client';
+  else if(/voice|webrtc|intercom|walkie|lan call|wifi call/i.test(v)) mfPredictBadge.textContent='Predicted: Zero-Cloud LAN Voice Call (WebRTC P2P)';
+  else if(/call|text|sms|dial|phone/i.test(v)) mfPredictBadge.textContent='Predicted: Instant Dialer & SMS';
+  else if(/drop|file|transfer|share/i.test(v)) mfPredictBadge.textContent='Predicted: Zero-Cloud LAN File Drop';
+  else mfPredictBadge.textContent='Predicted: Live LLM Synthesizer (:8080)';
+}
+
+function mfQuick(prompt, forceLlm){
+  mfPrompt.value = prompt;
+  mfPredict(prompt);
+  mfMaterialize(!!forceLlm);
+}
+
+async function mfMaterialize(forceLlm){
+  const prompt = mfPrompt.value.trim();
+  if(!prompt) return;
+  mfMeta.style.color = '#fbbf24';
+  mfMeta.textContent = forceLlm ? 'Synthesizing custom micro-app via llama-server (:8080)...' : 'Materializing cartridge...';
+  const r = await fetch('/api/forge/materialize',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({prompt, force_llm:!!forceLlm})
+  });
+  const d = await r.json();
+  if(d.ok && d.cartridge){
+    mfMount(d.cartridge);
+  } else {
+    mfMeta.style.color = '#f87171';
+    mfMeta.textContent = 'Error: ' + (d.error || 'materialize failed');
+  }
+}
+
+function mfMount(cart){
+  mfCurrent = cart;
+  mfFrame.srcdoc = cart.html;
+  mfMeta.style.color = '#34d399';
+  mfMeta.textContent = `[${cart.kind.toUpperCase()}] ${cart.title} • ${(cart.size_bytes/1024).toFixed(1)} KB in RAM`;
+}
+
+function mfEject(){
+  mfCurrent = null;
+  mfFrame.srcdoc = '<!doctype html><html><body style="margin:0;background:#050811;color:#475569;font-family:monospace;display:flex;align-items:center;justify-content:center;height:100vh">Slot empty (0 bytes in RAM). Type what you need above.</body></html>';
+  mfMeta.style.color = '#94a3b8';
+  mfMeta.textContent = 'Ejected — 0 bytes loaded';
+}
+
+async function mfPinCurrent(){
+  if(!mfCurrent){ mfMeta.textContent='Nothing mounted to pin.'; return; }
+  const r = await fetch('/api/forge/pin',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({title:mfCurrent.title, prompt:mfCurrent.prompt, html:mfCurrent.html})
+  });
+  const d = await r.json();
+  if(d.ok){ mfMeta.textContent = `Pinned "${d.meta.title}" to ~/.config/caprun/floppy/`; mfRefreshStatus(); }
+  else { mfMeta.textContent = 'Pin error: ' + d.error; }
+}
+
+function mfExportCurrent(){
+  if(!mfCurrent) return;
+  const blob = new Blob([mfCurrent.html], {type:'text/html'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (mfCurrent.title||'caprun_app').replace(/[^a-z0-9]+/gi,'_').toLowerCase() + '.html';
+  a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 1500);
+}
+
+async function mfLoadSaved(id){
+  const r = await fetch('/api/forge/load',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  const d = await r.json();
+  if(d.ok && d.cartridge) mfMount(d.cartridge);
+}
+
+async function mfDeleteSaved(id){
+  await fetch('/api/forge/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  mfRefreshStatus();
+}
+
+async function mfRefreshStatus(){
+  try{
+    const r = await fetch('/api/forge/status');
+    const d = await r.json();
+    if(!d.ok) return;
+    mfBridgeStat.textContent = `SMTP: ${d.smtp_configured ? (d.smtp_user+' @ '+d.smtp_host) : 'not configured'} | ADB: ${d.adb_devices.length ? d.adb_devices.join(', ') : (d.adb_available?'no phone connected':'not installed')}`;
+    if(d.llm){
+      mfLlmStat.style.color = d.llm.ready ? '#34d399' : '#fbbf24';
+      mfLlmStat.textContent = d.llm.ready
+        ? `READY (${d.llm.backend} @ ${d.llm.endpoint}) • ${d.llm.model}`
+        : `${d.llm.backend.toUpperCase()}: ${d.llm.note}`;
+    }
+    if(d.smtp_host && !mfSmtpHost.value) mfSmtpHost.value = d.smtp_host;
+    if(d.smtp_user && !mfSmtpUser.value) mfSmtpUser.value = d.smtp_user;
+    if(d.saved_cartridges && d.saved_cartridges.length){
+      mfSavedList.innerHTML = d.saved_cartridges.map(c=>`
+        <div style="background:#020617;border:1px solid #1e293b;border-radius:5px;padding:6px;display:flex;justify-content:space-between;align-items:center;gap:4px">
+          <div style="min-width:0;flex:1;cursor:pointer" onclick="mfLoadSaved('${c.id}')">
+            <div style="color:#e2e8f0;font-weight:bold;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${c.title}</div>
+            <div style="font-size:9px;color:#64748b">${(c.size_bytes/1024).toFixed(1)} KB</div>
+          </div>
+          <button class=warn style="padding:2px 6px;font-size:9px" onclick="mfDeleteSaved('${c.id}')">Del</button>
+        </div>`).join('');
+    } else {
+      mfSavedList.innerHTML = '<span style="color:#64748b;font-size:10px">No pinned cartridges yet. Apps stay 0-byte ephemeral until pinned.</span>';
+    }
+  }catch(e){}
+}
+
+async function mfEnsureLlm(){
+  mfLlmStat.style.color = '#fbbf24';
+  mfLlmStat.textContent = 'Probing / auto-starting local llama-server...';
+  const r = await fetch('/api/forge/llm/ensure',{method:'POST'});
+  const d = await r.json();
+  if(d.ok && d.llm){
+    mfLlmStat.style.color = '#34d399';
+    mfLlmStat.textContent = `READY (${d.llm.backend} @ ${d.llm.endpoint}) • ${d.llm.model}`;
+  } else {
+    mfLlmStat.style.color = '#f87171';
+    mfLlmStat.textContent = d.error || 'Offline';
+  }
+}
+async function mfSaveSmtp(){
+  const r = await fetch('/api/forge/smtp_config',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({
+      host:mfSmtpHost.value.trim(),
+      port:parseInt(mfSmtpPort.value||'465',10),
+      user:mfSmtpUser.value.trim(),
+      pass:mfSmtpPass.value,
+      from:mfSmtpUser.value.trim()
+    })
+  });
+  const d = await r.json();
+  mfBridgeStat.textContent = d.ok ? d.message : ('Error: '+d.error);
+  mfSmtpPass.value = '';
+  mfRefreshStatus();
+}
+
+
+const mfRtc = {
+  pc: null,
+  stream: null,
+  timer: null,
+  room: 'home',
+  role: '',
+  state: 'idle',
+  muted: false,
+  note: '',
+  appliedIce: new Set(),
+  remoteSet: false
+};
+
+function mfRtcSnapshot(){
+  return {
+    ok: true,
+    state: mfRtc.state,
+    role: mfRtc.role,
+    room: mfRtc.room,
+    ice: mfRtc.pc ? mfRtc.pc.iceConnectionState : 'none',
+    muted: mfRtc.muted,
+    note: mfRtc.note
+  };
+}
+
+async function mfRtcHangup(resetRoom){
+  if(mfRtc.timer){ clearInterval(mfRtc.timer); mfRtc.timer = null; }
+  if(mfRtc.pc){ try{ mfRtc.pc.close(); }catch(e){} mfRtc.pc = null; }
+  if(mfRtc.stream){ mfRtc.stream.getTracks().forEach(t=>t.stop()); mfRtc.stream = null; }
+  mfRtcAudio.srcObject = null;
+  if(resetRoom && mfRtc.room){
+    try{
+      await fetch('/api/forge/rtc/signal',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({room:mfRtc.room, role:mfRtc.role||'caller', kind:'reset'})
+      });
+    }catch(e){}
+  }
+  mfRtc.state = 'idle';
+  mfRtc.role = '';
+  mfRtc.muted = false;
+  mfRtc.remoteSet = false;
+  mfRtc.appliedIce.clear();
+  mfRtc.note = 'Call ended.';
+  return mfRtcSnapshot();
+}
+
+async function mfRtcSetupPc(room, role){
+  await mfRtcHangup(false);
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    return {
+      ok: false,
+      error: 'Browser blocked microphone on HTTP LAN. On your phone open chrome://flags/#unsafely-treat-insecure-origin-as-secure, add http://10.0.0.92:8095, enable, and relaunch Chrome.'
+    };
+  }
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    video: false
+  });
+  // Zero STUN / Zero TURN -> strict LAN host candidates only
+  const pc = new RTCPeerConnection({ iceServers: [] });
+  stream.getTracks().forEach(t => pc.addTrack(t, stream));
+  pc.ontrack = (ev) => {
+    if(ev.streams && ev.streams[0]){
+      mfRtcAudio.srcObject = ev.streams[0];
+      mfRtcAudio.play().catch(()=>{});
+    }
+  };
+  pc.onicecandidate = async (ev) => {
+    if(ev.candidate){
+      await fetch('/api/forge/rtc/signal',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({room, role, kind:'ice', payload:JSON.stringify(ev.candidate)})
+      }).catch(()=>{});
+    }
+  };
+  pc.oniceconnectionstatechange = () => {
+    const st = pc.iceConnectionState;
+    if(st === 'connected' || st === 'completed'){
+      mfRtc.state = 'connected';
+      mfRtc.note = 'Direct P2P Wi-Fi audio live (zero cloud).';
+    } else if(st === 'failed' || st === 'disconnected' || st === 'closed'){
+      mfRtc.state = st;
+      mfRtc.note = 'Peer connection ' + st + '.';
+    }
+  };
+  mfRtc.pc = pc;
+  mfRtc.stream = stream;
+  mfRtc.room = room;
+  mfRtc.role = role;
+  mfRtc.muted = false;
+  mfRtc.remoteSet = false;
+  mfRtc.appliedIce.clear();
+  return { ok: true };
+}
+
+async function mfRtcApplyIce(list){
+  if(!mfRtc.pc || !mfRtc.remoteSet) return;
+  for(const raw of (list || [])){
+    if(mfRtc.appliedIce.has(raw)) continue;
+    mfRtc.appliedIce.add(raw);
+    try{ await mfRtc.pc.addIceCandidate(JSON.parse(raw)); }catch(e){}
+  }
+}
+
+async function mfRtcStart(room){
+  const init = await mfRtcSetupPc(room, 'caller');
+  if(!init.ok) return init;
+  const offer = await mfRtc.pc.createOffer();
+  await mfRtc.pc.setLocalDescription(offer);
+  await fetch('/api/forge/rtc/signal',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({room, role:'caller', kind:'offer', payload:offer.sdp})
+  });
+  mfRtc.state = 'ringing';
+  mfRtc.note = 'Waiting for other device to tap Answer / Join in room "' + room + '"...';
+  mfRtc.timer = setInterval(async () => {
+    if(!mfRtc.pc) return;
+    try{
+      const r = await fetch('/api/forge/rtc/poll',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({room})
+      });
+      const d = await r.json();
+      if(!d.ok || !d.room) return;
+      if(d.room.answer_sdp && !mfRtc.remoteSet){
+        await mfRtc.pc.setRemoteDescription({ type: 'answer', sdp: d.room.answer_sdp });
+        mfRtc.remoteSet = true;
+        mfRtc.state = 'connecting';
+        mfRtc.note = 'Answer received — locking direct LAN audio path...';
+      }
+      await mfRtcApplyIce(d.room.callee_ice);
+    }catch(e){}
+  }, 700);
+  return mfRtcSnapshot();
+}
+
+async function mfRtcJoin(room){
+  const pr = await fetch('/api/forge/rtc/poll',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({room})
+  });
+  const pd = await pr.json();
+  if(!pd.ok || !pd.room || !pd.room.offer_sdp){
+    return { ok: false, error: 'No active call in room "' + room + '" yet. Tap Start Call on the first device first.' };
+  }
+  const init = await mfRtcSetupPc(room, 'callee');
+  if(!init.ok) return init;
+  await mfRtc.pc.setRemoteDescription({ type: 'offer', sdp: pd.room.offer_sdp });
+  mfRtc.remoteSet = true;
+  await mfRtcApplyIce(pd.room.caller_ice);
+  const answer = await mfRtc.pc.createAnswer();
+  await mfRtc.pc.setLocalDescription(answer);
+  await fetch('/api/forge/rtc/signal',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({room, role:'callee', kind:'answer', payload:answer.sdp})
+  });
+  mfRtc.state = 'connecting';
+  mfRtc.note = 'Answered — locking direct LAN audio path...';
+  mfRtc.timer = setInterval(async () => {
+    if(!mfRtc.pc) return;
+    try{
+      const r = await fetch('/api/forge/rtc/poll',{
+        method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({room})
+      });
+      const d = await r.json();
+      if(d.ok && d.room) await mfRtcApplyIce(d.room.caller_ice);
+    }catch(e){}
+  }, 700);
+  return mfRtcSnapshot();
+}
+
+// Sandboxed iframe -> Host Bridge message router (explicit whitelist only)
+window.addEventListener('message', async (e) => {
+  if(e.source !== mfFrame.contentWindow) return;
+  const m = e.data;
+  if(!m || m.type !== 'caprun_bridge_req') return;
+  const reply = (obj) => mfFrame.contentWindow.postMessage(Object.assign({type:'caprun_bridge_res', id:m.id}, obj), '*');
+  try{
+    if(m.action === 'smtp_send'){
+      const r = await fetch('/api/forge/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.payload)});
+      reply(await r.json());
+    } else if(m.action === 'adb_phone'){
+      const r = await fetch('/api/forge/adb',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.payload)});
+      reply(await r.json());
+    } else if(m.action === 'lan_drop_upload'){
+      const r = await fetch('/api/forge/drop/upload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(m.payload)});
+      reply(await r.json());
+    } else if(m.action === 'lan_drop_list'){
+      const r = await fetch('/api/forge/status');
+      const d = await r.json();
+      reply({ok:true, drops:d.lan_drops||[]});
+    } else if(m.action === 'lan_drop_download'){
+      const r = await fetch('/api/forge/drop/get',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:m.payload.id})});
+      if(r.ok){
+        const blob = await r.blob();
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = m.payload.name || 'download.bin';
+        a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href), 1500);
+        reply({ok:true});
+      } else { reply({ok:false, error:'Drop not found'}); }
+    } else if(m.action === 'lan_drop_clear'){
+      await fetch('/api/forge/drop/clear',{method:'POST'});
+      reply({ok:true});
+    } else if(m.action === 'rtc_start'){
+      reply(await mfRtcStart((m.payload&&m.payload.room)||'home'));
+    } else if(m.action === 'rtc_join'){
+      reply(await mfRtcJoin((m.payload&&m.payload.room)||'home'));
+    } else if(m.action === 'rtc_hangup'){
+      reply(await mfRtcHangup(true));
+    } else if(m.action === 'rtc_mute'){
+      mfRtc.muted = !!(m.payload && m.payload.muted);
+      if(mfRtc.stream) mfRtc.stream.getAudioTracks().forEach(t => t.enabled = !mfRtc.muted);
+      reply(mfRtcSnapshot());
+    } else if(m.action === 'rtc_state'){
+      reply(mfRtcSnapshot());
+    } else {
+      reply({ok:false, error:'Blocked bridge action: '+m.action});
+    }
+  }catch(err){
+    reply({ok:false, error:err.message});
+  }
+});
+
+mfEject();
+</script>
+
+
+<script>
+// ---------- DRAGGABLE VPN / TOR PILL (PERSISTED IN LOCALSTORAGE) ----------
+(function initDraggableVpnPill(){
+  const pill = document.getElementById('vpnPill');
+  if(!pill) return;
+
+  function clampPos(x, y){
+    const w = pill.offsetWidth || 160;
+    const h = pill.offsetHeight || 30;
+    return {
+      x: Math.max(6, Math.min(window.innerWidth - w - 6, x)),
+      y: Math.max(6, Math.min(window.innerHeight - h - 6, y))
+    };
+  }
+
+  function applyPos(x, y){
+    const p = clampPos(x, y);
+    pill.style.position = 'fixed';
+    pill.style.left = p.x + 'px';
+    pill.style.top = p.y + 'px';
+    pill.style.right = 'auto';
+    pill.style.bottom = 'auto';
+  }
+
+  try{
+    const saved = JSON.parse(localStorage.getItem('caprun_vpn_pill_pos') || 'null');
+    if(saved && typeof saved.x === 'number' && typeof saved.y === 'number'){
+      applyPos(saved.x, saved.y);
+    }
+  }catch(e){}
+
+  let startX = 0, startY = 0, origX = 0, origY = 0, dragging = false, moved = false;
+
+  pill.addEventListener('pointerdown', (e) => {
+    if(e.button !== undefined && e.button !== 0) return;
+    const rect = pill.getBoundingClientRect();
+    startX = e.clientX;
+    startY = e.clientY;
+    origX = rect.left;
+    origY = rect.top;
+    dragging = true;
+    moved = false;
+    pill.classList.add('dragging');
+    try{ pill.setPointerCapture(e.pointerId); }catch(err){}
+  });
+
+  pill.addEventListener('pointermove', (e) => {
+    if(!dragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    if(Math.abs(dx) > 5 || Math.abs(dy) > 5) moved = true;
+    if(moved) applyPos(origX + dx, origY + dy);
+  });
+
+  function endDrag(e){
+    if(!dragging) return;
+    dragging = false;
+    pill.classList.remove('dragging');
+    try{ pill.releasePointerCapture(e.pointerId); }catch(err){}
+    if(moved){
+      const r = pill.getBoundingClientRect();
+      try{ localStorage.setItem('caprun_vpn_pill_pos', JSON.stringify({x: Math.round(r.left), y: Math.round(r.top)})); }catch(err){}
+      pill.dataset.justDragged = '1';
+      setTimeout(() => { delete pill.dataset.justDragged; }, 120);
+    }
+  }
+
+  pill.addEventListener('pointerup', endDrag);
+  pill.addEventListener('pointercancel', endDrag);
+
+  // Suppress drawer toggle if the user just dragged the pill
+  pill.addEventListener('click', (e) => {
+    if(pill.dataset.justDragged){
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }
+  }, true);
+
+  // Keep full status visible on hover when truncated
+  const txtEl = document.getElementById('vpnPillTxt');
+  if(txtEl){
+    const syncTip = () => { pill.title = (txtEl.textContent || '') + ' (drag ⋮⋮ to move)'; };
+    new MutationObserver(syncTip).observe(txtEl, { childList: true, characterData: true, subtree: true });
+    syncTip();
+  }
+
+  window.addEventListener('resize', () => {
+    if(pill.style.left && pill.style.top){
+      applyPos(parseFloat(pill.style.left), parseFloat(pill.style.top));
+    }
+  });
+})();
+
+// ---------- CHRONO INFINITE SCROLL ARCHIVE (SURVIVES 10s FLOODS) ----------
+(function initChronoInfiniteScroll(){
+  const MAX_ITEMS = 10000;
+  const BATCH = 100;
+  const archive = [];
+  const seen = new Set();
+  let infOn = false;
+  let frozen = false;
+  let renderedCount = 0;
+  let filterText = '';
+
+  function findChronoHost(){
+    const byId = document.querySelector('[id*="chrono" i], [data-tab*="chrono" i]');
+    if(byId) return byId.closest('.tab-pane, .panel, section, div[id]') || byId;
+    const btns = Array.from(document.querySelectorAll('button'));
+    const cBtn = btns.find(b => /chrono/i.test(b.textContent || ''));
+    if(cBtn){
+      const oc = cBtn.getAttribute('onclick') || '';
+      const m = oc.match(/['"]([a-zA-Z0-9_-]+)['"]/);
+      if(m){
+        const el = document.getElementById(m[1]) || document.getElementById('tab-' + m[1]);
+        if(el) return el;
+      }
+    }
+    return null;
+  }
+
+  function pushEvent(ts, tag, text){
+    const clean = String(text || '').trim();
+    if(!clean) return;
+    const key = tag + '|' + clean.slice(0, 140);
+    if(seen.has(key)) return;
+    seen.add(key);
+    if(seen.size > MAX_ITEMS * 2){
+      seen.clear();
+      for(const it of archive.slice(0, 2000)) seen.add(it.key);
+    }
+    archive.unshift({ ts, tag, text: clean, key });
+    if(archive.length > MAX_ITEMS) archive.pop();
+    updateCount();
+    if(infOn && !frozen) renderFresh();
+  }
+
+  // Non-invasive fetch hook to archive live telemetry & chrono/step items before floods overwrite them
+  const origFetch = window.fetch.bind(window);
+  window.fetch = async function(...args){
+    const resp = await origFetch(...args);
+    try{
+      const url = typeof args[0] === 'string' ? args[0] : (args[0] && args[0].url) || '';
+      if(/\/(step|api\/chrono|api\/prism|api\/flows|api\/events)/i.test(url)){
+        const clone = resp.clone();
+        clone.json().then(d => {
+          const now = new Date().toLocaleTimeString();
+          const lists = [d.events, d.chrono, d.timeline, d.alerts, d.flows, d.recent_flows, d.logs];
+          for(const arr of lists){
+            if(!Array.isArray(arr)) continue;
+            for(const row of arr){
+              if(typeof row === 'string'){
+                pushEvent(now, 'EVENT', row);
+              } else if(row && typeof row === 'object'){
+                const summary = row.summary || row.detail || row.msg || row.message ||
+                  ((row.src_ip || row.src || '') && (row.dst_ip || row.dst || '')
+                    ? `${row.proto||'FLOW'} ${row.src_ip||row.src}:${row.src_port||row.sport||''} -> ${row.dst_ip||row.dst}:${row.dst_port||row.dport||''} ${row.sni||row.domain||row.info||''}`
+                    : JSON.stringify(row).slice(0, 180));
+                pushEvent(row.ts ? new Date(row.ts * (row.ts < 1e12 ? 1000 : 1)).toLocaleTimeString() : now, row.kind || row.proto || 'CHRONO', summary);
+              }
+            }
+          }
+        }).catch(()=>{});
+      }
+    }catch(e){}
+    return resp;
+  };
+
+  const host = findChronoHost();
+  if(!host) return;
+
+  // Build Chrono Infinite Scroll toolbar & archive feed
+  const bar = document.createElement('div');
+  bar.id = 'chronoInfBar';
+  bar.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:6px 8px;margin-bottom:6px;background:#070d1a;border:1px solid #1e3a5f;border-radius:6px;font-family:monospace;font-size:11px';
+  bar.innerHTML = `
+    <label style="display:flex;align-items:center;gap:4px;color:#38bdf8;font-weight:bold;cursor:pointer">
+      <input id="chronoInfToggle" type="checkbox"> Infinite Scroll
+    </label>
+    <input id="chronoInfSearch" placeholder="Refind IP, port, domain, text..." style="flex:1;min-width:160px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-family:monospace;font-size:11px">
+    <button id="chronoInfFreeze" style="padding:3px 8px;font-size:10px">Freeze</button>
+    <button id="chronoInfTop" style="padding:3px 8px;font-size:10px">Top</button>
+    <button id="chronoInfClear" class="warn" style="padding:3px 8px;font-size:10px">Clear</button>
+    <span id="chronoInfCount" style="color:#94a3b8;font-size:10px">Archived: 0</span>
+  `;
+
+  const box = document.createElement('div');
+  box.id = 'chronoInfFeed';
+  box.style.cssText = 'display:none;height:380px;overflow-y:auto;background:#020617;border:1px solid #1e3a5f;border-radius:6px;padding:6px;margin-bottom:8px;font-family:monospace;font-size:11px;line-height:1.45';
+
+  host.insertBefore(box, host.firstChild);
+  host.insertBefore(bar, box);
+
+  const toggleEl = document.getElementById('chronoInfToggle');
+  const searchEl = document.getElementById('chronoInfSearch');
+  const freezeEl = document.getElementById('chronoInfFreeze');
+  const topEl = document.getElementById('chronoInfTop');
+  const clearEl = document.getElementById('chronoInfClear');
+  const countEl = document.getElementById('chronoInfCount');
+
+  function filtered(){
+    if(!filterText) return archive;
+    const q = filterText.toLowerCase();
+    return archive.filter(x => x.text.toLowerCase().includes(q) || x.tag.toLowerCase().includes(q));
+  }
+
+  function updateCount(){
+    if(countEl) countEl.textContent = `Archived: ${archive.length}${frozen ? ' (FROZEN)' : ''}`;
+  }
+
+  function esc(s){
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function appendBatch(list, start, end){
+    const frag = document.createDocumentFragment();
+    for(let i = start; i < end && i < list.length; i++){
+      const it = list[i];
+      const div = document.createElement('div');
+      div.style.cssText = 'border-bottom:1px solid #0f172a;padding:3px 2px;word-break:break-word';
+      div.innerHTML = `<span style="color:#64748b">[${esc(it.ts)}]</span> <span style="color:#38bdf8;font-weight:bold">${esc(it.tag)}</span> <span style="color:#e2e8f0">${esc(it.text)}</span>`;
+      frag.appendChild(div);
+    }
+    box.appendChild(frag);
+  }
+
+  function renderFresh(){
+    const list = filtered();
+    const prevScroll = box.scrollTop;
+    box.innerHTML = '';
+    renderedCount = Math.min(BATCH, list.length);
+    if(renderedCount === 0){
+      box.innerHTML = '<div style="color:#64748b;padding:8px">No matching archived events yet. Live traffic is captured automatically into this infinite-scroll buffer.</div>';
+      return;
+    }
+    appendBatch(list, 0, renderedCount);
+    if(prevScroll > 10) box.scrollTop = prevScroll;
+  }
+
+  // Load next 100 older rows automatically as you scroll toward the bottom
+  box.addEventListener('scroll', () => {
+    if(!infOn) return;
+    if(box.scrollTop + box.clientHeight >= box.scrollHeight - 80){
+      const list = filtered();
+      if(renderedCount < list.length){
+        const nextEnd = Math.min(renderedCount + BATCH, list.length);
+        appendBatch(list, renderedCount, nextEnd);
+        renderedCount = nextEnd;
+      }
+    }
+  });
+
+  // Also observe live Chrono DOM updates so anything drawn into Chrono is captured
+  new MutationObserver((muts) => {
+    const now = new Date().toLocaleTimeString();
+    for(const m of muts){
+      if(bar.contains(m.target) || box.contains(m.target)) continue;
+      for(const node of m.addedNodes){
+        const t = (node.textContent || '').trim();
+        if(t.length >= 6 && t.length <= 400) pushEvent(now, 'CHRONO', t.replace(/\s+/g, ' '));
+      }
+    }
+  }).observe(host, { childList: true, subtree: true });
+
+  toggleEl.addEventListener('change', () => {
+    infOn = toggleEl.checked;
+    box.style.display = infOn ? 'block' : 'none';
+    if(infOn) renderFresh();
+  });
+
+  searchEl.addEventListener('input', () => {
+    filterText = searchEl.value.trim();
+    if(!infOn && filterText){
+      toggleEl.checked = true;
+      infOn = true;
+      box.style.display = 'block';
+    }
+    if(infOn) renderFresh();
+  });
+
+  freezeEl.addEventListener('click', () => {
+    frozen = !frozen;
+    freezeEl.textContent = frozen ? 'Resume' : 'Freeze';
+    freezeEl.style.borderColor = frozen ? '#f59e0b' : '';
+    freezeEl.style.color = frozen ? '#fde68a' : '';
+    updateCount();
+    if(!frozen && infOn) renderFresh();
+  });
+
+  topEl.addEventListener('click', () => { box.scrollTop = 0; });
+
+  clearEl.addEventListener('click', () => {
+    archive.length = 0;
+    seen.clear();
+    updateCount();
+    if(infOn) renderFresh();
+  });
+})();
+</script>
+
+
+<div id="caprunTip" role="tooltip" aria-hidden="true"></div>
+<script>
+(function initCaprunHoverTips(){
+  const tip = document.getElementById('caprunTip');
+  if(!tip) return;
+
+  // Ordered pattern rules: [regex matching id/onclick/text, tag, title, description]
+  const RULES = [
+    // Tab 1: XDP / STDP / SOC Loop
+    [/arm.*xdp|xdp.*drop/i, 'TAB 1 // XDP', 'Arm XDP Drop', 'Arms the kernel-level eBPF/XDP drop filter on wlo1 so flagged malicious source IPs are dropped directly at the NIC driver before reaching the Linux stack.'],
+    [/disarm.*xdp|unblock.*xdp|clear.*xdp|flush.*xdp/i, 'TAB 1 // XDP', 'Disarm / Flush XDP Drops', 'Clears active eBPF/XDP drop entries and restores normal packet forwarding on wlo1.'],
+    [/xdp.*enforce|\benforce\b/i, 'TAB 1 // XDP', 'XDP Enforce Mode', 'Switches XDP from passive detection/logging into active enforcement, automatically dropping packets that cross your SOC/STDP threat threshold.'],
+    [/llm.*triage|local.*llm.*triage|run.*triage|\btriage\b/i, 'TAB 1 // AI SOC', 'Run Local LLM Triage', 'Sends the current high-anomaly flows and STDP spike summary to your local LLM (:8080 / :11434) for an automated threat verdict and recommended XDP action.'],
+    [/soc.*loop|auto.*soc|run.*soc|\bsoc\b/i, 'TAB 1 // SOC', 'Autonomous SOC Loop', 'Runs the continuous sense-score-respond loop combining XDP packet telemetry, Cortex STDP anomaly scoring, and automated mitigation.'],
+    [/\bxdp\b/i, 'TAB 1 // XDP', 'XDP Kernel Filter', 'Controls the eBPF/XDP packet hook attached to wlo1 for line-rate inspection and dropping.'],
+
+    // GPU Keyspace / Vulkan / Shaders
+    [/iris\s*xe|dispatch.*gpu|gpu.*dispatch|keyspace.*run|vulkan/i, 'GPU // VULKAN', 'Dispatch Intel Iris Xe Compute', 'Submits the Vulkan WGSL compute shader to your Intel Iris Xe GPU to run parallel keyspace/payload sweeps and prints raw Vulkan execution output.'],
+    [/gpu\s*keyspace|keyspace/i, 'TAB 3 // GPU', 'GPU Keyspace Compute', 'Opens the Vulkan compute deck for Intel Iris Xe shader dispatches, keyspace sweeps, and GPU telemetry.'],
+    [/stego|lsb/i, 'GPU // STEGO', 'LSB Steganography Scan', 'Runs the GPU WGSL least-significant-bit shader to check captured payloads for hidden embedded data.'],
+    [/vocal|mic|record.*5s|fft/i, 'SENTINEL // AUDIO', 'VocalPrism Spectral Check', 'Captures or analyzes audio with the GPU FFT shader to flag synthetic or cloned voice harmonics.'],
+
+    // Chrono & Infinite Scroll
+    [/chronoInfToggle|infinite\s*scroll/i, 'CHRONO', 'Infinite Scroll Archive', 'Buffers up to 10,000 deduplicated Chrono events in RAM so items stay searchable even during 10-second traffic floods.'],
+    [/chronoInfFreeze|freeze|resume/i, 'CHRONO', 'Freeze / Resume Feed', 'Pauses live UI updates so you can read rows without jumping while background capture keeps archiving.'],
+    [/chronoInfClear/i, 'CHRONO', 'Clear Archive Buffer', 'Wipes the local in-memory Chrono scroll buffer without stopping XDP packet capture.'],
+    [/chrono/i, 'TELEMETRY', 'Chrono Timeline', 'Switches to the chronological packet, flow, and event timeline with infinite-scroll search.'],
+
+    // Tab 11: AppForge
+    [/tab11AppForgeBtn|appforge/i, 'TAB 11', 'AppForge On-Demand Workspace', 'Opens the ephemeral micro-app workspace (Email, Dialer/SMS, LAN File Drop, LAN Voice Call, and live local-LLM custom apps).'],
+    [/mfMaterialize\(true\)|force\s*llm/i, 'APPFORGE // LLM', 'Force Fresh LLM Synthesis', 'Bypasses built-in seed cartridges and asks local llama-server (:8080) or Ollama (:11434) to generate a custom single-file micro-app.'],
+    [/mfMaterialize\(false\)|materialize/i, 'APPFORGE', 'Materialize Micro-App', 'Instantly loads a matching built-in cartridge (Email, Dialer/SMS, LAN Drop, LAN Voice, JSON) or synthesizes a custom app via local LLM.'],
+    [/mfPinCurrent|pin\s*cartridge/i, 'APPFORGE', 'Pin Cartridge to Disk', 'Saves the current RAM-only micro-app into ~/.config/caprun/floppy/ so you can reload it in one click later.'],
+    [/mfExportCurrent|export\s*html/i, 'APPFORGE', 'Export Standalone HTML', 'Downloads the active micro-app as a self-contained offline .html file.'],
+    [/mfEject|eject/i, 'APPFORGE', 'Eject & Zero-Byte Wipe', 'Unmounts the active micro-app from the sandboxed iframe and clears it back to 0 bytes in RAM.'],
+    [/mfEnsureLlm|auto-start/i, 'APPFORGE // LLM', 'Probe / Auto-Start Local LLM', 'Checks llama-server (:8080) and Ollama (:11434), or auto-launches llama-server if a local .gguf model is found.'],
+    [/mfSaveSmtp|save\s*smtp/i, 'APPFORGE // BRIDGE', 'Save SMTP Credentials', 'Stores your SMTP host and app password locally with chmod 0600 permissions so the Email cartridge can send real mail.'],
+
+    // VPN, WireGuard, Tor / Onion, Mirage
+    [/vpnPill/i, 'NETWORK', 'VPN / Tor / Sentinel Drawer', 'Click to open WireGuard, Tor Onion Router, OnionRadar, Mirage, and Sentinel controls. Drag the ⋮⋮ grip to move this pill anywhere.'],
+    [/kill\s*switch|killswitch/i, 'VPN // SAFETY', 'VPN Kill Switch', 'Blocks non-tunnel outbound traffic via host firewall rules so your real IP cannot leak if the WireGuard tunnel drops.'],
+    [/wireguard|wg.*up|wg.*down|connect\s*vpn|disconnect\s*vpn|import.*conf/i, 'VPN // WIREGUARD', 'WireGuard Tunnel Control', 'Brings the WireGuard interface up or down, imports a .conf profile, or refreshes peer handshake and transfer stats.'],
+    [/launchOnionBrowser|hardened\s*browser/i, 'TOR // PRIVACY', 'Launch Hardened Browser', 'Spawns an isolated Chromium or Firefox profile locked to socks5h://127.0.0.1:9150 with WebRTC non-proxied UDP and QUIC disabled.'],
+    [/radarAutoRot|auto-rotate/i, 'TOR // RADAR', 'Auto-Rotate on Leak Alert', 'Automatically sends SIGNAL NEWNYM to Tor (max once per 30s) whenever OnionRadar detects a high-severity leak or probe (>= 55).'],
+    [/newnym|new\s*circuit|rotate/i, 'TOR // CIRCUIT', 'Rotate Tor Circuit', 'Requests a fresh Tor circuit (SIGNAL NEWNYM) so new connections exit through a different relay IP.'],
+    [/onion|tor\b/i, 'TOR // ONION', 'Tor Onion Router', 'Controls the local Tor SOCKS5 proxy (:9150), exit relay directory, hidden service, and OnionRadar leak monitor.'],
+    [/mirage/i, 'DEFENSE', 'Mirage Decoy Listener', 'Arms or disarms local decoy listeners to detect unauthorized LAN scans and fingerprint probing devices.'],
+
+    // Sentinel Shield & Core OpsDeck Tools
+    [/agentgate|agents|sigstop|freeze\s*pid/i, 'SENTINEL', 'AgentGate Process Firewall', 'Lists local AI/agent processes and lets you suspend (SIGSTOP) or resume suspicious background agents.'],
+    [/lan\s*acr|acr/i, 'SENTINEL // IOT', 'LAN ACR Telemetry Scan', 'Scans your local network for Smart TV and IoT Automatic Content Recognition tracking beacons.'],
+    [/dns|sinkhole/i, 'SENTINEL // DNS', 'UDP DNS Sinkhole', 'Starts or manages the local DNS sinkhole to block ad, tracker, and smart-TV telemetry domains across your LAN.'],
+    [/phish/i, 'SENTINEL // PHISH', 'PhishLens Triage', 'Inspects suspicious URLs or text for credential-harvesting and phishing patterns using heuristics and local LLM analysis.'],
+    [/tls|sslkeylog|keylog/i, 'CAPTURE // TLS', 'TLS Keylog Inspector', 'Loads NSS SSLKEYLOGFILE session secrets to decrypt and inspect local TLS flows without MITM certificates.'],
+    [/ja4/i, 'FINGERPRINT', 'JA4+ Fingerprint Engine', 'Computes JA4 client/server TLS and transport fingerprints to identify tools, browsers, and anomalous beacons.'],
+    [/spiderweb|graph|topology/i, 'VISUAL', 'Spiderweb Topology Graph', 'Renders live host-to-host connection edges and traffic clusters on your local interface.'],
+    [/cortex|stdp/i, 'AI // ANOMALY', 'Cortex STDP Anomaly Detector', 'Runs spiking-neural-style temporal anomaly scoring against live packet cadence and flow entropy.'],
+    [/pty|terminal|shell/i, 'HOST // SHELL', 'Embedded PTY Terminal', 'Opens an interactive local shell session inside OpsDeck for direct diagnostics.'],
+    [/prism|flow/i, 'CAPTURE', 'Prism Live Flow Engine', 'Inspects real-time XDP/wire-sniffer flows, byte counters, SNI hostnames, and protocol breakdowns.'],
+    [/caprunLogout|logout/i, 'AUTH', 'Lock OpsDeck (Logout)', 'Revokes your current session cookie immediately and returns to the /login gate.'],
+    [/reset/i, 'OPSDECK', 'Reset View / State', 'Resets the current telemetry view counters and transient UI state.']
+  ];
+
+  function resolveTip(el){
+    if(!el) return null;
+    if(el.dataset.capTipBody){
+      return {
+        tag: el.dataset.capTipTag || 'ACTION',
+        title: el.dataset.capTipTitle || (el.textContent || '').trim().slice(0, 42) || 'Control',
+        body: el.dataset.capTipBody
+      };
+    }
+
+    // Upgrade native title attribute into styled popup (and clear native title to prevent double boxes)
+    const nativeTitle = el.getAttribute('title');
+    if(nativeTitle && nativeTitle.trim().length > 4){
+      el.dataset.capTipBody = nativeTitle.trim();
+      el.dataset.capTipTitle = (el.textContent || el.getAttribute('aria-label') || 'Info').trim().slice(0, 42);
+      el.dataset.capTipTag = 'PREVIEW';
+      el.removeAttribute('title');
+      return { tag: 'PREVIEW', title: el.dataset.capTipTitle, body: el.dataset.capTipBody };
+    }
+
+    const hay = [
+      el.id || '',
+      el.getAttribute('onclick') || '',
+      el.getAttribute('onchange') || '',
+      el.getAttribute('aria-label') || '',
+      (el.textContent || '').trim().slice(0, 80)
+    ].join(' ');
+
+    for(const [re, tag, title, body] of RULES){
+      if(re.test(hay)) return { tag, title, body };
+    }
+    return null;
+  }
+
+  let showTimer = null;
+  let activeEl = null;
+
+  function placeTip(x, y){
+    const pad = 12;
+    const w = tip.offsetWidth || 260;
+    const h = tip.offsetHeight || 70;
+    let left = x + 14;
+    let top = y + 16;
+    if(left + w + pad > window.innerWidth) left = Math.max(pad, x - w - 14);
+    if(top + h + pad > window.innerHeight) top = Math.max(pad, y - h - 14);
+    tip.style.left = left + 'px';
+    tip.style.top = top + 'px';
+  }
+
+  function hideTip(){
+    clearTimeout(showTimer);
+    activeEl = null;
+    tip.classList.remove('show');
+    tip.setAttribute('aria-hidden', 'true');
+  }
+
+  function esc(s){
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  document.addEventListener('mouseover', (e) => {
+    const target = e.target && e.target.closest ? e.target.closest('button, label, input[type="checkbox"], input[type="button"], input[type="submit"], select, [role="button"], .mf-chip, #vpnPill') : null;
+    if(!target || target === activeEl) return;
+    const info = resolveTip(target);
+    if(!info){ hideTip(); return; }
+    activeEl = target;
+    clearTimeout(showTimer);
+    const sx = e.clientX, sy = e.clientY;
+    showTimer = setTimeout(() => {
+      if(activeEl !== target) return;
+      tip.innerHTML = `<div class="ct-title"><span>${esc(info.title)}</span><span class="ct-tag">${esc(info.tag)}</span></div><div class="ct-body">${esc(info.body)}</div>`;
+      placeTip(sx, sy);
+      tip.classList.add('show');
+      tip.setAttribute('aria-hidden', 'false');
+    }, 180);
+  });
+
+  document.addEventListener('mousemove', (e) => {
+    if(activeEl && tip.classList.contains('show')) placeTip(e.clientX, e.clientY);
+  });
+
+  document.addEventListener('mouseout', (e) => {
+    if(activeEl && !activeEl.contains(e.relatedTarget)) hideTip();
+  });
+
+  document.addEventListener('pointerdown', hideTip, true);
+  window.addEventListener('scroll', hideTip, true);
+})();
 </script>
 
 </body></html>

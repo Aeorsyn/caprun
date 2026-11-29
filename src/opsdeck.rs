@@ -53,6 +53,7 @@ struct SharedState {
     pub onion: crate::onion::OnionRouter,
     pub mirage: crate::mirage::MirageEngine,
     pub sentinel: crate::sentinel::SentinelEngine,
+    pub forge: crate::forge::ForgeEngine,
 }
 
 fn push_event(st: &SharedState, line: String, x: u32, y: u32, amp: f32) {
@@ -154,6 +155,7 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         onion: crate::onion::OnionRouter::new(),
         mirage: crate::mirage::MirageEngine::new(),
         sentinel: crate::sentinel::SentinelEngine::new(),
+        forge: crate::forge::ForgeEngine::new(),
 });
 
         // 1. Live AF_PACKET wire sniffer -> feeds BOTH Cortex 1 (STDP) and Cortex 2 (Chronovisor) + Spiderweb
@@ -204,6 +206,9 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         }
 
         let app = Router::new()
+        .route("/login", get(api_auth_login_page))
+        .route("/api/auth/login", post(api_auth_login))
+        .route("/api/auth/logout", post(api_auth_logout))
             .route("/", get(|| async { Html(OPSDECK_HTML) }))
             .route("/ws/cortex", get(ws_cortex))
             .route("/ws/chrono", get(ws_chrono))
@@ -268,10 +273,25 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/sentinel/dns/start", post(api_sentinel_dns_start))
         .route("/api/sentinel/dns/stop", post(api_sentinel_dns_stop))
         .route("/api/sentinel/dns/clear", post(api_sentinel_dns_clear))
-            .with_state(state);
+        .route("/api/forge/status", get(api_forge_status))
+        .route("/api/forge/materialize", post(api_forge_materialize))
+        .route("/api/forge/pin", post(api_forge_pin))
+        .route("/api/forge/load", post(api_forge_load))
+        .route("/api/forge/delete", post(api_forge_delete))
+        .route("/api/forge/smtp_config", post(api_forge_smtp_config))
+        .route("/api/forge/email", post(api_forge_email))
+        .route("/api/forge/adb", post(api_forge_adb))
+        .route("/api/forge/drop/upload", post(api_forge_drop_upload))
+        .route("/api/forge/drop/get", post(api_forge_drop_get))
+        .route("/api/forge/drop/clear", post(api_forge_drop_clear))
+        .route("/api/forge/rtc/signal", post(api_forge_rtc_signal))
+        .route("/api/forge/rtc/poll", post(api_forge_rtc_poll))
+        .route("/api/forge/llm/ensure", post(api_forge_llm_ensure))
+            .layer(axum::middleware::from_fn(auth_middleware))
+        .with_state(state);
 
         println!("caprun 10-tab OpsDeck ({xdp_mode} | wire_sniffer={sniffer_ok}) -> http://localhost:{port}");
-        let listener = tokio::net::TcpListener::bind(format!("127.0.0.1:{port}")).await?;
+        let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
         axum::serve(listener, app).await?;
         Ok(())
     });
@@ -1316,5 +1336,432 @@ async fn api_onion_launch_browser(
     match res {
         Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
         Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+// ==================== SINGLE-SHOT SESSION AUTH GATE ====================
+
+static AUTH_SESSIONS: std::sync::OnceLock<std::sync::RwLock<std::collections::HashSet<String>>> =
+    std::sync::OnceLock::new();
+
+fn auth_sessions() -> &'static std::sync::RwLock<std::collections::HashSet<String>> {
+    AUTH_SESSIONS.get_or_init(|| std::sync::RwLock::new(std::collections::HashSet::new()))
+}
+
+fn extract_session_cookie(headers: &axum::http::HeaderMap) -> Option<String> {
+    let raw = headers.get(axum::http::header::COOKIE)?.to_str().ok()?;
+    for part in raw.split(';') {
+        if let Some((k, v)) = part.trim().split_once('=') {
+            if k.trim() == "caprun_session" && !v.trim().is_empty() {
+                return Some(v.trim().to_string());
+            }
+        }
+    }
+    None
+}
+
+fn const_time_eq(a: &str, b: &str) -> bool {
+    let ab = a.as_bytes();
+    let bb = b.as_bytes();
+    if ab.len() != bb.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in ab.iter().zip(bb.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn new_session_token() -> String {
+    use std::io::Read as _;
+    let mut buf = [0u8; 32];
+    if let Ok(mut f) = std::fs::File::open("/dev/urandom") {
+        let _ = f.read_exact(&mut buf);
+    }
+    buf.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+async fn auth_middleware(
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+
+    let path = req.uri().path();
+    if path == "/login" || path == "/api/auth/login" || path == "/api/auth/logout" {
+        return next.run(req).await;
+    }
+
+    if let Some(tok) = extract_session_cookie(req.headers()) {
+        if auth_sessions().read().unwrap().contains(&tok) {
+            return next.run(req).await;
+        }
+    }
+
+    let wants_html = path == "/"
+        || req
+            .headers()
+            .get(axum::http::header::ACCEPT)
+            .and_then(|v| v.to_str().ok())
+            .map(|a| a.contains("text/html"))
+            .unwrap_or(false);
+
+    if wants_html {
+        axum::response::Redirect::to("/login").into_response()
+    } else {
+        (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "ok": false, "error": "authentication required" })),
+        )
+            .into_response()
+    }
+}
+
+#[derive(Deserialize)]
+struct AuthLoginReq {
+    username: String,
+    password: String,
+}
+
+async fn api_auth_login_page() -> axum::response::Html<&'static str> {
+    axum::response::Html(CAPRUN_LOGIN_HTML)
+}
+
+async fn api_auth_login(Json(r): Json<AuthLoginReq>) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+
+    let expected_user = std::env::var("CAPRUN_USER").unwrap_or_else(|_| "admin".to_string());
+    let expected_pass = std::env::var("CAPRUN_PASS").unwrap_or_else(|_| "toma".to_string());
+
+    if const_time_eq(r.username.trim(), &expected_user)
+        && const_time_eq(&r.password, &expected_pass)
+    {
+        let tok = new_session_token();
+        auth_sessions().write().unwrap().insert(tok.clone());
+        let cookie = format!(
+            "caprun_session={tok}; HttpOnly; SameSite=Lax; Path=/; Max-Age=43200"
+        );
+        let mut resp = Json(serde_json::json!({ "ok": true })).into_response();
+        if let Ok(val) = axum::http::HeaderValue::from_str(&cookie) {
+            resp.headers_mut().insert(axum::http::header::SET_COOKIE, val);
+        }
+        resp
+    } else {
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        (
+            axum::http::StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "ok": false, "error": "Invalid username or password" })),
+        )
+            .into_response()
+    }
+}
+
+async fn api_auth_logout(headers: axum::http::HeaderMap) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+
+    if let Some(tok) = extract_session_cookie(&headers) {
+        auth_sessions().write().unwrap().remove(&tok);
+    }
+    let mut resp = Json(serde_json::json!({ "ok": true })).into_response();
+    if let Ok(val) = axum::http::HeaderValue::from_str(
+        "caprun_session=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+    ) {
+        resp.headers_mut().insert(axum::http::header::SET_COOKIE, val);
+    }
+    resp
+}
+
+const CAPRUN_LOGIN_HTML: &str = r##"<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>caprun // OpsDeck Login</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#050811;color:#e2e8f0;font-family:monospace;padding:16px}
+  .box{width:100%;max-width:360px;background:#0b1222;border:1px solid #1e3a5f;border-radius:10px;padding:24px;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+  h1{margin:0 0 4px;font-size:16px;color:#38bdf8;letter-spacing:1px}
+  .sub{font-size:11px;color:#94a3b8;margin-bottom:18px}
+  label{display:block;font-size:11px;color:#cbd5e1;margin:10px 0 4px}
+  input{width:100%;background:#050811;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:10px;font-family:monospace;font-size:13px;outline:none}
+  input:focus{border-color:#38bdf8}
+  button{width:100%;margin-top:16px;background:#0284c7;color:#fff;border:1px solid #38bdf8;border-radius:6px;padding:10px;font-family:monospace;font-size:13px;font-weight:bold;cursor:pointer}
+  button:hover{background:#0369a1}
+  #err{margin-top:12px;font-size:11px;color:#f87171;min-height:16px}
+</style>
+</head>
+<body>
+  <form class="box" id="f">
+    <h1>CAPRUN // OPSDECK</h1>
+    <div class="sub">10-Tab Telemetry, VPN &amp; Sentinel Control</div>
+    <label for="u">Username</label>
+    <input id="u" name="username" autocomplete="username" value="admin" required>
+    <label for="p">Password</label>
+    <input id="p" name="password" type="password" autocomplete="current-password" autofocus required>
+    <button type="submit" id="btn">Unlock OpsDeck</button>
+    <div id="err"></div>
+  </form>
+  <script>
+    const f=document.getElementById('f'), u=document.getElementById('u'), p=document.getElementById('p'), err=document.getElementById('err'), btn=document.getElementById('btn');
+    f.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      try {
+        const r = await fetch('/api/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u.value, password: p.value })
+        });
+        const d = await r.json();
+        if (d.ok) {
+          window.location.href = '/';
+        } else {
+          err.textContent = d.error || 'Access denied';
+          p.value = '';
+          p.focus();
+        }
+      } catch (ex) {
+        err.textContent = 'Connection error: ' + ex.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Unlock OpsDeck';
+      }
+    });
+  </script>
+</body>
+</html>"##;
+
+// ==================== TAB 11: MEGAFLOPPY / APPFORGE API ====================
+
+#[derive(Deserialize)]
+struct ForgeMaterializeReq {
+    prompt: String,
+    force_llm: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct ForgePinReq {
+    title: String,
+    prompt: String,
+    html: String,
+}
+
+#[derive(Deserialize)]
+struct ForgeIdReq {
+    id: String,
+}
+
+#[derive(Deserialize)]
+struct ForgeEmailReq {
+    to: String,
+    subject: String,
+    body: String,
+    attach_name: Option<String>,
+    attach_b64: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ForgeAdbReq {
+    action: String,
+    number: String,
+    text: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ForgeDropUploadReq {
+    name: String,
+    mime: Option<String>,
+    b64: String,
+}
+
+async fn api_forge_status(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let forge = st.forge.clone();
+    let res = tokio::task::spawn_blocking(move || forge.status())
+        .await
+        .unwrap_or_else(|_| st.forge.status());
+    Json(serde_json::to_value(res).unwrap_or_default())
+}
+
+async fn api_forge_materialize(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeMaterializeReq>,
+) -> Json<serde_json::Value> {
+    match st
+        .forge
+        .materialize(&r.prompt, r.force_llm.unwrap_or(false), &st.http, &st.llm_url)
+        .await
+    {
+        Ok(cart) => Json(serde_json::json!({ "ok": true, "cartridge": cart })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_pin(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgePinReq>,
+) -> Json<serde_json::Value> {
+    match st.forge.pin_cartridge(&r.title, &r.prompt, &r.html) {
+        Ok(meta) => Json(serde_json::json!({ "ok": true, "meta": meta })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_load(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeIdReq>,
+) -> Json<serde_json::Value> {
+    match st.forge.load_saved(&r.id) {
+        Ok(cart) => Json(serde_json::json!({ "ok": true, "cartridge": cart })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_delete(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeIdReq>,
+) -> Json<serde_json::Value> {
+    match st.forge.delete_saved(&r.id) {
+        Ok(()) => Json(serde_json::json!({ "ok": true })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_smtp_config(
+    State(st): State<Arc<SharedState>>,
+    Json(cfg): Json<crate::forge::SmtpConfig>,
+) -> Json<serde_json::Value> {
+    match st.forge.save_smtp(cfg) {
+        Ok(()) => Json(serde_json::json!({ "ok": true, "message": "SMTP bridge saved (chmod 0600)." })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_email(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeEmailReq>,
+) -> Json<serde_json::Value> {
+    let forge = st.forge.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        forge.send_email(
+            &r.to,
+            &r.subject,
+            &r.body,
+            r.attach_name.as_deref(),
+            r.attach_b64.as_deref(),
+        )
+    })
+    .await
+    .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_adb(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeAdbReq>,
+) -> Json<serde_json::Value> {
+    let forge = st.forge.clone();
+    let res = tokio::task::spawn_blocking(move || {
+        forge.adb_phone_action(&r.action, &r.number, r.text.as_deref())
+    })
+    .await
+    .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_drop_upload(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeDropUploadReq>,
+) -> Json<serde_json::Value> {
+    let raw = b64_decode_simple(&r.b64);
+    match st
+        .forge
+        .add_lan_drop(&r.name, r.mime.as_deref().unwrap_or("application/octet-stream"), raw)
+    {
+        Ok(item) => Json(serde_json::json!({ "ok": true, "item": item })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_drop_get(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeIdReq>,
+) -> axum::response::Response {
+    use axum::response::IntoResponse as _;
+    match st.forge.get_lan_drop(&r.id) {
+        Some(item) => {
+            let mut resp = item.bytes.into_response();
+            if let Ok(ct) = axum::http::HeaderValue::from_str(&item.mime) {
+                resp.headers_mut().insert(axum::http::header::CONTENT_TYPE, ct);
+            }
+            if let Ok(cd) = axum::http::HeaderValue::from_str(&format!(
+                "attachment; filename=\"{}\"",
+                item.name
+            )) {
+                resp.headers_mut()
+                    .insert(axum::http::header::CONTENT_DISPOSITION, cd);
+            }
+            resp
+        }
+        None => (
+            axum::http::StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "ok": false, "error": "Drop not found" })),
+        )
+            .into_response(),
+    }
+}
+
+async fn api_forge_drop_clear(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    st.forge.clear_lan_drops();
+    Json(serde_json::json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct ForgeRtcSignalReq {
+    room: String,
+    role: String,
+    kind: String,
+    payload: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ForgeRtcPollReq {
+    room: String,
+}
+
+async fn api_forge_rtc_signal(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeRtcSignalReq>,
+) -> Json<serde_json::Value> {
+    match st
+        .forge
+        .rtc_signal(&r.room, &r.role, &r.kind, r.payload.as_deref().unwrap_or(""))
+    {
+        Ok(room) => Json(serde_json::json!({ "ok": true, "room": room })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_forge_rtc_poll(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<ForgeRtcPollReq>,
+) -> Json<serde_json::Value> {
+    let room = st.forge.rtc_poll(&r.room);
+    Json(serde_json::json!({ "ok": true, "room": room }))
+}
+
+async fn api_forge_llm_ensure(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    match st.forge.ensure_llm_ready(&st.llm_url).await {
+        Ok(info) => Json(serde_json::json!({ "ok": true, "llm": info })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e, "llm": st.forge.status().llm })),
     }
 }

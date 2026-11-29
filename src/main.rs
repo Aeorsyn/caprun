@@ -12,6 +12,7 @@ mod onion;
 mod ja4_stego;
 mod mirage;
 mod sentinel;
+mod forge;
 
 use anyhow::{bail, Context, Result};
 use blake3::Hasher;
