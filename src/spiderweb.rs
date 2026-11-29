@@ -641,3 +641,24 @@ impl Spiderweb {
         })
     }
 }
+
+impl Spiderweb {
+    pub fn recent_flow_samples(&self) -> Vec<(u64, String, String, u16, String, u16, u64, Vec<u8>)> {
+        self.flows
+            .values()
+            .map(|f| {
+                let cap = f.payload.len().min(4096);
+                (
+                    f.id,
+                    f.proto.clone(),
+                    f.src_ip.to_string(),
+                    f.src_port as u16,
+                    f.dst_ip.to_string(),
+                    f.dst_port as u16,
+                    f.pkts as u64,
+                    f.payload[..cap].to_vec(),
+                )
+            })
+            .collect()
+    }
+}

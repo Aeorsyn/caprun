@@ -649,6 +649,71 @@ AllowedIPs = 0.0.0.0/0" style="width:100%;font-family:monospace;font-size:10px;b
     </details>
 
     
+    
+    <!-- Sentinel Everyday Defense Suite (AgentGate • LAN ACR • PhishLens • VocalPrism) -->
+    <div id=sentinelWrap class=vpn-card style="border-color:#10b981">
+      <div style="font-weight:bold;color:#10b981;margin-bottom:6px">Sentinel Shield (Next-Gen Everyday Defense)</div>
+
+      <!-- 1. AgentGate -->
+      <details style="border-top:1px solid #1e293b;padding-top:5px;margin-top:4px">
+        <summary style="cursor:pointer;color:#fbbf24;font-weight:bold">AgentGate: Local AI Agent &amp; MCP Firewall</summary>
+        <div style="margin-top:5px;display:flex;flex-direction:column;gap:5px">
+          <div style="display:flex;justify-content:space-between;align-items:center">
+            <span id=agMeta style="font-size:10px;color:#94a3b8">Scans /proc for AI agents, MCP servers &amp; secret leaks</span>
+            <button class=act style="padding:2px 8px;font-size:10px" onclick="scanAgentGate()">Scan Agents</button>
+          </div>
+          <div id=agOut style="max-height:170px;overflow:auto;background:#020617;border:1px solid #1e293b;border-radius:4px;padding:5px;font-size:10px"></div>
+        </div>
+      </details>
+
+      <!-- 2. LAN ACR Mirage -->
+      <details style="border-top:1px solid #1e293b;padding-top:5px;margin-top:5px">
+        <summary style="cursor:pointer;color:#38bdf8;font-weight:bold">LAN ACR Mirage: Smart-TV &amp; IoT Spying Shield</summary>
+        <div style="margin-top:5px;display:flex;flex-direction:column;gap:5px">
+          <div style="display:flex;gap:4px">
+            <input id=acrDecoyIp value="127.0.0.1" placeholder="Mirage Decoy IP (e.g. 192.168.1.50)" style="flex:1">
+            <button class=act style="padding:2px 8px;font-size:10px" onclick="scanLanAcr()">Scan LAN</button>
+            <button style="padding:2px 7px;font-size:10px;border-color:#f43f5e;color:#fda4af" onclick="armAcrDecoy()">Arm Decoy</button>
+          </div>
+          <pre id=acrOut style="display:none;max-height:160px;overflow:auto;font-size:10px;background:#020617;border:1px solid #1e293b;border-radius:4px;padding:5px"></pre>
+        </div>
+      </details>
+
+      <!-- 3. PhishLens -->
+      <details style="border-top:1px solid #1e293b;padding-top:5px;margin-top:5px">
+        <summary style="cursor:pointer;color:#c084fc;font-weight:bold">PhishLens: Zero-Hour Link Detonation</summary>
+        <div style="margin-top:5px;display:flex;flex-direction:column;gap:5px">
+          <div style="display:flex;gap:4px">
+            <input id=phishUrl placeholder="https://suspicious-link.example/login" style="flex:1">
+            <button class=act style="padding:2px 8px;font-size:10px" onclick="runPhishLens()">Detonate</button>
+          </div>
+          <div style="display:flex;gap:10px;font-size:10px;color:#cbd5e1">
+            <label style="display:flex;align-items:center;gap:3px"><input id=phishTor type=checkbox checked>Fetch via Tor (:9150)</label>
+            <label style="display:flex;align-items:center;gap:3px"><input id=phishLlm type=checkbox checked>LLM DOM Audit (:8080)</label>
+          </div>
+          <pre id=phishOut style="display:none;max-height:170px;overflow:auto;font-size:10px;background:#020617;border:1px solid #1e293b;border-radius:4px;padding:5px"></pre>
+        </div>
+      </details>
+
+      <!-- 4. VocalPrism -->
+      <details style="border-top:1px solid #1e293b;padding-top:5px;margin-top:5px">
+        <summary style="cursor:pointer;color:#f43f5e;font-weight:bold">VocalPrism: AI Voice-Clone &amp; Scam Detector</summary>
+        <div style="margin-top:5px;display:flex;flex-direction:column;gap:5px">
+          <div style="display:flex;gap:4px;flex-wrap:wrap">
+            <label style="border:1px solid #38bdf8;border-radius:4px;padding:2px 7px;cursor:pointer;font-size:10px;color:#bae6fd">
+              Upload .wav
+              <input id=vocalFile type=file accept=".wav,audio/wav" style="display:none" onchange="loadVocalWav(this)">
+            </label>
+            <button id=vocalRecBtn style="padding:2px 8px;font-size:10px;border-color:#f43f5e;color:#fda4af" onclick="recordVocalMic()">Record 5s Mic</button>
+            <button class=act style="padding:2px 8px;font-size:10px" onclick="runVocalPrism()">Analyze Call</button>
+          </div>
+          <div id=vocalWavStat style="font-size:9px;color:#94a3b8">Audio: none loaded (optional — you can also paste call transcript below)</div>
+          <textarea id=vocalTxt rows=3 placeholder="Paste call transcript / voicemail text to scan for AI scam tactics (urgency, secrecy, OTP, gift cards)..." style="width:100%;font-family:monospace;font-size:10px;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:5px"></textarea>
+          <pre id=vocalOut style="display:none;max-height:170px;overflow:auto;font-size:10px;background:#020617;border:1px solid #1e293b;border-radius:4px;padding:5px"></pre>
+        </div>
+      </details>
+    </div>
+
     <!-- Mirage Adaptive LLM Tarpit & Decoy Listener -->
     <details id=mirageCard class=vpn-card>
       <summary style="cursor:pointer;color:#f43f5e;font-weight:bold">Mirage: Adaptive LLM Tarpit &amp; Decoy Listener</summary>
@@ -1040,6 +1105,152 @@ async function swapWgEndpoint(){
   showVpnMsg(d.ok ? d.output : d.error, !d.ok);
 }
 
+
+
+let vocalWavB64 = null;
+
+async function scanAgentGate(){
+  agMeta.textContent = 'Scanning /proc AI agent trees & Spiderweb secret leaks...';
+  const r = await fetch('/api/sentinel/agents');
+  const d = await r.json();
+  if(!d.ok){ agOut.textContent = JSON.stringify(d); return; }
+  agMeta.textContent = `Agents: ${d.agents_found} | Frozen: ${d.frozen_count} | Secret Alerts: ${(d.secret_leak_alerts||[]).length}`;
+  let html = '';
+  if(d.secret_leak_alerts && d.secret_leak_alerts.length){
+    html += `<div style="color:#ef4444;margin-bottom:4px"><b>SECRET LEAK ALERTS:</b><br>${d.secret_leak_alerts.map(x=>x.replace(/</g,'&lt;')).join('<br>')}</div>`;
+  }
+  if(d.agents && d.agents.length){
+    html += d.agents.map(a=>`
+      <div style="border-top:1px solid #1e293b;padding:4px 0;display:flex;justify-content:space-between;gap:6px;align-items:center">
+        <div style="min-width:0;flex:1">
+          <div><b style="color:${a.state==='FROZEN'?'#ef4444':'#fbbf24'}">${a.agent_tag}</b> (${a.comm} pid=${a.pid}) <span style="color:#94a3b8">risk=${a.risk_score} [${a.state}]</span></div>
+          <div style="font-size:9px;color:#94a3b8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">sockets=${a.open_sockets} • ${a.remote_endpoints.join(', ')||'local-only'}</div>
+          ${a.secret_alerts.length?`<div style="color:#f87171;font-size:9px">LEAKS: ${a.secret_alerts.join(', ')}</div>`:''}
+        </div>
+        <div>
+          ${a.state==='FROZEN'
+            ? `<button style="padding:2px 6px;font-size:9px" onclick="signalAgent(${a.pid},false)">Resume</button>`
+            : `<button class=warn style="padding:2px 6px;font-size:9px" onclick="signalAgent(${a.pid},true)">SIGSTOP</button>`}
+        </div>
+      </div>`).join('');
+  } else {
+    html += '<span style="color:#64748b">No active AI agent or MCP processes detected right now.</span>';
+  }
+  agOut.innerHTML = html;
+}
+async function signalAgent(pid, freeze){
+  const r = await fetch('/api/sentinel/agent_signal',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pid,freeze})});
+  const d = await r.json();
+  showVpnMsg(d.ok ? d.message : d.error, !d.ok);
+  scanAgentGate();
+}
+
+async function scanLanAcr(){
+  acrOut.style.display='block';
+  acrOut.textContent='Scanning ARP neighbors & Spiderweb flows for Smart-TV ACR telemetry...';
+  const r = await fetch('/api/sentinel/acr',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({decoy_ip:acrDecoyIp.value})});
+  const d = await r.json();
+  if(!d.ok){ acrOut.textContent = JSON.stringify(d,null,2); return; }
+  const devs = (d.devices||[]).map(x=>`• ${x.ip} | ${x.mac} | ${x.vendor} (${x.device_class})${x.acr_hits.length?' [ACR: '+x.acr_hits.join(',')+']':''}`).join('\n');
+  const alerts = (d.acr_alerts||[]).length ? d.acr_alerts.join('\n') : '(no active ACR signatures captured yet)';
+  acrOut.textContent = `LAN Devices (${d.devices_found}):\n${devs||'(ARP table empty)'}\n\nACR Telemetry Alerts:\n${alerts}\n\n--- DNSMASQ MIRAGE SINKHOLE ---\n${d.dnsmasq_rules}`;
+}
+async function armAcrDecoy(){
+  const r = await fetch('/api/mirage/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({bind_addr:'0.0.0.0:8088',persona:'http_env',tarpit_ms:40,use_llm:false})});
+  const d = await r.json();
+  if(d.ok){ renderMirage(d); showVpnMsg('Armed LAN ACR Mirage 200 OK decoy on 0.0.0.0:8088.', false); }
+  else { showVpnMsg(d.error||'Failed to arm ACR decoy', true); }
+}
+
+async function runPhishLens(){
+  const url = phishUrl.value.trim();
+  if(!url){ showVpnMsg('Enter a URL starting with http:// or https://', true); return; }
+  phishOut.style.display='block';
+  phishOut.textContent='Detonating link safely and running DOM + LLM triage...';
+  const r = await fetch('/api/sentinel/phish',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url,via_tor:phishTor.checked,use_llm:phishLlm.checked})});
+  const d = await r.json();
+  if(!d.ok){ phishOut.textContent = 'Error: '+(d.error||'detonation failed'); return; }
+  const e = d.evidence;
+  phishOut.textContent = `[${e.verdict} | Score ${e.heuristic_score}/100 | via ${e.fetched_via}]\nHost: ${e.host} (entropy ${e.domain_entropy}) | ${e.status_line}\nTitle: ${e.title||'(none)'}\nForms: ${e.form_count} | PasswordField: ${e.has_password_field} | ExternalForm: ${e.external_form_action}\nRedirects: ${(e.redirect_chain||[]).join(' -> ')||'none'}\nFlags: ${(e.heuristic_flags||[]).join(', ')||'none'}\n\n=== LOCAL LLM TRIAGE ===\n${e.llm_verdict||'(LLM offline or disabled)'}`;
+}
+
+async function loadVocalWav(inp){
+  const f = inp.files[0]; if(!f) return;
+  const buf = await f.arrayBuffer();
+  const bytes = new Uint8Array(buf);
+  let bin = '';
+  for(let i=0;i<bytes.length;i++) bin += String.fromCharCode(bytes[i]);
+  vocalWavB64 = btoa(bin);
+  vocalWavStat.textContent = `Loaded WAV: ${f.name} (${f.size} bytes) — click Analyze Call`;
+  inp.value='';
+}
+
+async function recordVocalMic(){
+  if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    showVpnMsg('Microphone API unavailable (requires localhost or HTTPS). Upload a .wav instead.', true);
+    return;
+  }
+  try{
+    vocalRecBtn.disabled = true;
+    vocalWavStat.textContent = 'Recording 5 seconds from microphone...';
+    const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = ctx.createMediaStreamSource(stream);
+    const proc = ctx.createScriptProcessor(4096, 1, 1);
+    const chunks = [];
+    proc.onaudioprocess = e => chunks.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+    src.connect(proc);
+    proc.connect(ctx.destination);
+    await new Promise(res => setTimeout(res, 5000));
+    proc.disconnect(); src.disconnect();
+    stream.getTracks().forEach(t => t.stop());
+    const wavBytes = encodePcm16Wav(chunks, ctx.sampleRate);
+    await ctx.close();
+    let bin = '';
+    for(let i=0;i<wavBytes.length;i++) bin += String.fromCharCode(wavBytes[i]);
+    vocalWavB64 = btoa(bin);
+    vocalWavStat.textContent = `Captured 5.0s live PCM WAV (${wavBytes.length} bytes) — analyzing...`;
+    vocalRecBtn.disabled = false;
+    runVocalPrism();
+  }catch(e){
+    vocalRecBtn.disabled = false;
+    vocalWavStat.textContent = 'Mic error: ' + e.message;
+  }
+}
+
+function encodePcm16Wav(chunks, sampleRate){
+  let total = 0;
+  for(const c of chunks) total += c.length;
+  const buf = new ArrayBuffer(44 + total * 2);
+  const v = new DataView(buf);
+  const wStr = (o, s) => { for(let i=0;i<s.length;i++) v.setUint8(o+i, s.charCodeAt(i)); };
+  wStr(0,'RIFF'); v.setUint32(4, 36 + total * 2, true); wStr(8,'WAVE');
+  wStr(12,'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true);
+  v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wStr(36,'data'); v.setUint32(40, total * 2, true);
+  let off = 44;
+  for(const c of chunks){
+    for(let i=0;i<c.length;i++){
+      const s = Math.max(-1, Math.min(1, c[i]));
+      v.setInt16(off, s < 0 ? s * 32768 : s * 32767, true);
+      off += 2;
+    }
+  }
+  return new Uint8Array(buf);
+}
+
+async function runVocalPrism(){
+  vocalOut.style.display='block';
+  vocalOut.textContent='Running DSP vocoder forensics & local LLM scam triage...';
+  const r = await fetch('/api/sentinel/vocal',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({wav_b64:vocalWavB64,transcript:vocalTxt.value,use_llm:true})
+  });
+  const d = await r.json();
+  if(!d.ok){ vocalOut.textContent = JSON.stringify(d,null,2); return; }
+  vocalOut.textContent = `[${d.verdict} | Combined Risk ${d.combined_risk}/100]\nAudio DSP: ${d.audio_analyzed ? `${d.duration_sec}s @ ${d.sample_rate}Hz | SynthScore=${d.synthetic_voice_score}/100 | rmsCV=${d.rms_cv} zcrCV=${d.zcr_cv} hfRatio=${d.high_band_ratio}` : 'no WAV attached'}\nScam Script Score: ${d.scam_script_score}/100 | WGSL=${d.wgsl_shader_ready} | IrisXe=${d.vulkan_broker_online}\nFlags: ${(d.flags||[]).join(', ')||'none'}\n\n=== LOCAL LLM TRIAGE ===\n${d.llm_triage||'(Paste call transcript for LLM social-engineering analysis)'}`;
+}
 
 async function refreshOnionHs(){
   try{

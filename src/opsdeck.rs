@@ -52,6 +52,7 @@ struct SharedState {
     pub vpn: crate::vpn::VpnManager,
     pub onion: crate::onion::OnionRouter,
     pub mirage: crate::mirage::MirageEngine,
+    pub sentinel: crate::sentinel::SentinelEngine,
 }
 
 fn push_event(st: &SharedState, line: String, x: u32, y: u32, amp: f32) {
@@ -152,6 +153,7 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         vpn: crate::vpn::VpnManager::new(),
         onion: crate::onion::OnionRouter::new(),
         mirage: crate::mirage::MirageEngine::new(),
+        sentinel: crate::sentinel::SentinelEngine::new(),
 });
 
         // 1. Live AF_PACKET wire sniffer -> feeds BOTH Cortex 1 (STDP) and Cortex 2 (Chronovisor) + Spiderweb
@@ -252,6 +254,11 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/mirage/start", post(api_mirage_start))
         .route("/api/mirage/stop", post(api_mirage_stop))
         .route("/api/mirage/clear", post(api_mirage_clear))
+        .route("/api/sentinel/agents", get(api_sentinel_agents))
+        .route("/api/sentinel/agent_signal", post(api_sentinel_agent_signal))
+        .route("/api/sentinel/acr", post(api_sentinel_acr))
+        .route("/api/sentinel/phish", post(api_sentinel_phish))
+        .route("/api/sentinel/vocal", post(api_sentinel_vocal))
             .with_state(state);
 
         println!("caprun 10-tab OpsDeck ({xdp_mode} | wire_sniffer={sniffer_ok}) -> http://localhost:{port}");
@@ -1038,4 +1045,160 @@ fn decode_hex_loose(s: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+#[derive(Deserialize)]
+struct AgentSignalReq {
+    pid: u32,
+    freeze: bool,
+}
+
+#[derive(Deserialize)]
+struct LanAcrReq {
+    decoy_ip: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct PhishReq {
+    url: String,
+    via_tor: Option<bool>,
+    use_llm: Option<bool>,
+}
+
+#[derive(Deserialize)]
+struct VocalReq {
+    wav_b64: Option<String>,
+    transcript: Option<String>,
+    use_llm: Option<bool>,
+}
+
+async fn api_sentinel_agents(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let flows = st.spiderweb.lock().unwrap().recent_flow_samples();
+    let sent = st.sentinel.clone();
+    let rep = tokio::task::spawn_blocking(move || sent.scan_agents(&flows))
+        .await
+        .unwrap_or_else(|_| st.sentinel.scan_agents(&[]));
+    Json(serde_json::to_value(rep).unwrap_or_default())
+}
+
+async fn api_sentinel_agent_signal(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<AgentSignalReq>,
+) -> Json<serde_json::Value> {
+    match st.sentinel.signal_agent_pid(r.pid, r.freeze) {
+        Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_sentinel_acr(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<LanAcrReq>,
+) -> Json<serde_json::Value> {
+    let flows = st.spiderweb.lock().unwrap().recent_flow_samples();
+    let decoy = r.decoy_ip.unwrap_or_else(|| "127.0.0.1".into());
+    let sent = st.sentinel.clone();
+    let rep = tokio::task::spawn_blocking(move || sent.scan_lan_acr(&flows, &decoy))
+        .await
+        .unwrap_or_else(|_| st.sentinel.scan_lan_acr(&[], "127.0.0.1"));
+    Json(serde_json::to_value(rep).unwrap_or_default())
+}
+
+async fn api_sentinel_phish(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<PhishReq>,
+) -> Json<serde_json::Value> {
+    let sent = st.sentinel.clone();
+    let url = r.url.clone();
+    let via_tor = r.via_tor.unwrap_or(true);
+    let mut ev = match tokio::task::spawn_blocking(move || sent.detonate_link(&url, via_tor))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")))
+    {
+        Ok(v) => v,
+        Err(e) => return Json(serde_json::json!({ "ok": false, "error": e })),
+    };
+
+    if r.use_llm.unwrap_or(true) {
+        let prompt = format!(
+            "URL: {}\nHost: {} (entropy={})\nStatus: {} | Redirects: {:?}\nTitle: {}\nPasswordField={} Forms={} ExternalAction={} ObfJS={:?}\nFlags: {:?}\nHTML snippet:\n{}",
+            ev.url, ev.host, ev.domain_entropy, ev.status_line, ev.redirect_chain,
+            ev.title, ev.has_password_field, ev.form_count, ev.external_form_action,
+            ev.obfuscated_js_hits, ev.heuristic_flags, ev.html_snippet
+        );
+        let body = serde_json::json!({
+            "model": "local",
+            "temperature": 0.1,
+            "max_tokens": 130,
+            "messages": [
+                { "role": "system", "content": "You are PhishLens, a zero-hour phishing analyst. Reply in 3 concise bullets: Verdict (SAFE/SUSPICIOUS/PHISHING), Key Evidence, and Recommended Action." },
+                { "role": "user", "content": prompt }
+            ]
+        });
+        let llm_ep = format!("{}/v1/chat/completions", st.llm_url.trim_end_matches('/'));
+        if let Ok(resp) = st
+            .http
+            .post(llm_ep)
+            .timeout(std::time::Duration::from_secs(5))
+            .json(&body)
+            .send()
+            .await
+        {
+            if let Ok(v) = resp.json::<serde_json::Value>().await {
+                if let Some(txt) = v["choices"][0]["message"]["content"].as_str() {
+                    ev.llm_verdict = Some(txt.trim().to_string());
+                }
+            }
+        }
+    }
+
+    Json(serde_json::json!({ "ok": true, "evidence": ev }))
+}
+
+async fn api_sentinel_vocal(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<VocalReq>,
+) -> Json<serde_json::Value> {
+    let wav = r.wav_b64.as_deref().map(b64_decode_simple);
+    let transcript = r.transcript.unwrap_or_default();
+    let sent = st.sentinel.clone();
+    let t_clone = transcript.clone();
+
+    let mut rep = tokio::task::spawn_blocking(move || sent.analyze_vocal(wav.as_deref(), &t_clone))
+        .await
+        .unwrap_or_else(|_| st.sentinel.analyze_vocal(None, ""));
+
+    if r.use_llm.unwrap_or(true) && !transcript.trim().is_empty() {
+        let prompt = format!(
+            "Audio DSP: analyzed={}, synth_score={}/100, rms_cv={}, zcr_cv={}, hf_ratio={}\nFlags: {:?}\nTranscript:\n{}",
+            rep.audio_analyzed, rep.synthetic_voice_score, rep.rms_cv, rep.zcr_cv,
+            rep.high_band_ratio, rep.flags, transcript.chars().take(1200).collect::<String>()
+        );
+        let body = serde_json::json!({
+            "model": "local",
+            "temperature": 0.1,
+            "max_tokens": 130,
+            "messages": [
+                { "role": "system", "content": "You are VocalPrism, a phone scam & AI voice-clone defender. Reply in 3 short bullets: Risk Level, Manipulation Tactics Detected, and Safe Next Step for the user." },
+                { "role": "user", "content": prompt }
+            ]
+        });
+        let llm_ep = format!("{}/v1/chat/completions", st.llm_url.trim_end_matches('/'));
+        if let Ok(resp) = st
+            .http
+            .post(llm_ep)
+            .timeout(std::time::Duration::from_secs(5))
+            .json(&body)
+            .send()
+            .await
+        {
+            if let Ok(v) = resp.json::<serde_json::Value>().await {
+                if let Some(txt) = v["choices"][0]["message"]["content"].as_str() {
+                    rep.llm_triage = Some(txt.trim().to_string());
+                }
+            }
+        }
+    }
+
+    Json(serde_json::to_value(rep).unwrap_or_default())
 }

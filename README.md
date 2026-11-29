@@ -83,6 +83,12 @@ Dual-licensed under **GNU AGPLv3** (`LICENSE`) and **Commercial Licenses** (`COM
 - **1-Click Remote OpsDeck (`.onion` v3 Hidden Service):** Publishes `127.0.0.1:8095` over Tor v3 with optional **x25519 client authorization**, key rotation, and an offline scannable SVG QR code for private mobile/remote access with zero open firewall ports.
 - **Zero-DNS-Leak `.onion` v3 Inspector:** Fetches `.onion` v3 and clearnet targets over `socks5h://127.0.0.1:9150` directly in the drawer, visualizes live `Guard -> Middle -> Exit` circuits, and provides an isolated proxy browser launch command.
 
+### 7. Sentinel Everyday Defense Suite (`src/sentinel.rs`, `wgsl/vocal_fft.wgsl`)
+- **AgentGate (Local AI Agent & MCP Firewall):** Scans `/proc` for local AI agents, MCP servers, and local LLM workers, correlates open sockets and Spiderweb payloads for leaked API keys or SSH private keys, and supports 1-click `SIGSTOP`/`SIGCONT` process containment.
+- **LAN ACR Mirage (Smart-TV & IoT Spying Shield):** Identifies LAN smart TVs and IoT vendors via `/proc/net/arp` MAC OUI matching, flags ACR telemetry domains in captured traffic, arms a local Mirage `200 OK` decoy listener (`:8088`), and generates ready-to-deploy `dnsmasq` / `/etc/hosts` sinkhole rules.
+- **PhishLens (Zero-Hour Link Detonation):** Scores URL/domain DGA entropy, punycode homographs, and brand lures; fetches targets over the isolated `:9150` Onion Router to hide your IP; inspects redirect chains, password forms, and obfuscated JavaScript; and runs local `llama-server` (`:8080`) phishing triage.
+- **VocalPrism (AI Voice-Clone & Scam Call Detector):** Pairs `wgsl/vocal_fft.wgsl` with 16-bit PCM WAV DSP forensics (frame loudness CV, ZCR pitch-variance stability, vocoder high-frequency rolloff, and digital silence floor), browser 5-second live mic capture, and local LLM social-engineering script analysis.
+
 ### Key API Endpoints
 | Subsystem | Endpoints |
 |---|---|
@@ -91,5 +97,6 @@ Dual-licensed under **GNU AGPLv3** (`LICENSE`) and **Commercial Licenses** (`COM
 | **JA4+ & Stego** | `POST /api/intel/flow`, `POST /api/intel/stego_scan` |
 | **Mirage Tarpit** | `GET /api/mirage/status`, `POST /api/mirage/start`, `POST /api/mirage/stop`, `POST /api/mirage/clear` |
 | **WireGuard VPN** | `GET /api/vpn/status`, `POST /api/vpn/import`, `POST /api/vpn/delete`, `POST /api/vpn/connect`, `POST /api/vpn/disconnect`, `POST /api/vpn/switch_endpoint`, `POST /api/vpn/qr`, `GET /api/vpn/exit_ip`, `POST /api/vpn/killswitch` |
+| **Sentinel Shield** | `GET /api/sentinel/agents`, `POST /api/sentinel/agent_signal`, `POST /api/sentinel/acr`, `POST /api/sentinel/phish`, `POST /api/sentinel/vocal` |
 | **Onion Router & v3 Service** | `GET /api/onion/status`, `POST /api/onion/start`, `POST /api/onion/stop`, `POST /api/onion/exit`, `POST /api/onion/newnym`, `GET /api/onion/exit_ip`, `POST /api/onion/relays`, `POST /api/onion/fetch`, `GET /api/onion/service/status`, `POST /api/onion/service/enable`, `POST /api/onion/service/disable` |
 <!-- CAPRUN_FEATURES_END -->
