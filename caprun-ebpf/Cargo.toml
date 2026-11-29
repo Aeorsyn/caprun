@@ -1,0 +1,13 @@
+[package]
+name = "caprun-ebpf"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+aya-ebpf = "0.3.0"
+network-types = "0.0.7"
+caprun-common = { path = "../caprun-common" }
+
+[[bin]]
+name = "caprun-ebpf"
+path = "src/main.rs"
