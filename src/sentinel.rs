@@ -1,5 +1,10 @@
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::net::Ipv4Addr;
+use std::sync::{Arc, RwLock};
+use std::time::{SystemTime, UNIX_EPOCH};
+use tokio::net::UdpSocket;
+use tokio::sync::{watch, Semaphore};
 use std::fs;
 use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
@@ -97,12 +102,81 @@ pub struct VocalPrismReport {
     pub llm_triage: Option<String>,
 }
 
-#[derive(Clone, Default)]
-pub struct SentinelEngine;
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DnsHit {
+    pub id: u64,
+    pub ts: u64,
+    pub client_addr: String,
+    pub domain: String,
+    pub qtype: String,
+    pub action: String, // "SINKHOLED_A" | "SINKHOLED_NODATA" | "FORWARDED"
+    pub answer: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct DnsSinkholeStatus {
+    pub ok: bool,
+    pub running: bool,
+    pub bind_addr: String,
+    pub decoy_ip: String,
+    pub upstream_dns: String,
+    pub detected_lan_ip: String,
+    pub total_queries: u64,
+    pub sinkholed_count: u64,
+    pub forwarded_count: u64,
+    pub custom_domains: Vec<String>,
+    pub hits: Vec<DnsHit>,
+}
+
+struct DnsSinkholeState {
+    running: RwLock<bool>,
+    bind_addr: RwLock<String>,
+    decoy_ip: RwLock<String>,
+    upstream_dns: RwLock<String>,
+    custom_domains: RwLock<Vec<String>>,
+    total_queries: RwLock<u64>,
+    sinkholed_count: RwLock<u64>,
+    forwarded_count: RwLock<u64>,
+    next_id: RwLock<u64>,
+    hits: RwLock<VecDeque<DnsHit>>,
+    shutdown_tx: RwLock<Option<watch::Sender<bool>>>,
+}
+
+impl DnsSinkholeState {
+    fn new() -> Self {
+        let lan = detect_local_ipv4().to_string();
+        Self {
+            running: RwLock::new(false),
+            bind_addr: RwLock::new("0.0.0.0:5353".into()),
+            decoy_ip: RwLock::new(lan),
+            upstream_dns: RwLock::new("1.1.1.1:53".into()),
+            custom_domains: RwLock::new(Vec::new()),
+            total_queries: RwLock::new(0),
+            sinkholed_count: RwLock::new(0),
+            forwarded_count: RwLock::new(0),
+            next_id: RwLock::new(1),
+            hits: RwLock::new(VecDeque::new()),
+            shutdown_tx: RwLock::new(None),
+        }
+    }
+}
+
+#[derive(Clone)]
+pub struct SentinelEngine {
+    dns: Arc<DnsSinkholeState>,
+}
+
+impl Default for SentinelEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl SentinelEngine {
     pub fn new() -> Self {
-        Self
+        Self {
+            dns: Arc::new(DnsSinkholeState::new()),
+        }
     }
 
     // ==================== AGENTGATE ====================
@@ -929,4 +1003,331 @@ fn coeff_variation(vals: &[f64]) -> f64 {
     }
     let var = vals.iter().map(|v| (v - m).powi(2)).sum::<f64>() / vals.len() as f64;
     var.sqrt() / m
+}
+
+// ==================== BUILT-IN UDP :5353/:53 ACR DNS SINKHOLE ====================
+
+const DNS_ACR_DOMAINS: &[&str] = &[
+    "samba.tv",
+    "inscape.tv",
+    "tvinteractive.tv",
+    "lgsmartad.com",
+    "lgtvsdp.com",
+    "samsungcloudsolution.com",
+    "samsungacr.com",
+    "acr0.samsungcloudplatform.com",
+    "logs.roku.com",
+    "cooper.logs.roku.com",
+    "scribe.logs.roku.com",
+    "alphonso.tv",
+    "analytics.vizio.com",
+    "hisense.com",
+    "vidaahub.com",
+    "tuyaus.com",
+    "tuyaeu.com",
+    "smartclip.net",
+    "doubleclick.net",
+];
+
+impl SentinelEngine {
+    pub fn dns_status(&self) -> DnsSinkholeStatus {
+        DnsSinkholeStatus {
+            ok: true,
+            running: *self.dns.running.read().unwrap(),
+            bind_addr: self.dns.bind_addr.read().unwrap().clone(),
+            decoy_ip: self.dns.decoy_ip.read().unwrap().clone(),
+            upstream_dns: self.dns.upstream_dns.read().unwrap().clone(),
+            detected_lan_ip: detect_local_ipv4().to_string(),
+            total_queries: *self.dns.total_queries.read().unwrap(),
+            sinkholed_count: *self.dns.sinkholed_count.read().unwrap(),
+            forwarded_count: *self.dns.forwarded_count.read().unwrap(),
+            custom_domains: self.dns.custom_domains.read().unwrap().clone(),
+            hits: self.dns.hits.read().unwrap().iter().cloned().collect(),
+        }
+    }
+
+    pub fn dns_clear(&self) -> DnsSinkholeStatus {
+        self.dns.hits.write().unwrap().clear();
+        *self.dns.total_queries.write().unwrap() = 0;
+        *self.dns.sinkholed_count.write().unwrap() = 0;
+        *self.dns.forwarded_count.write().unwrap() = 0;
+        self.dns_status()
+    }
+
+    pub fn dns_stop(&self) -> DnsSinkholeStatus {
+        if let Some(tx) = self.dns.shutdown_tx.write().unwrap().take() {
+            let _ = tx.send(true);
+        }
+        *self.dns.running.write().unwrap() = false;
+        self.dns_status()
+    }
+
+    pub async fn dns_start(
+        &self,
+        bind_addr: String,
+        decoy_ip: String,
+        upstream_dns: String,
+        extra_domains: Vec<String>,
+    ) -> Result<DnsSinkholeStatus, String> {
+        let _ = self.dns_stop();
+
+        let bind = if bind_addr.trim().is_empty() {
+            "0.0.0.0:5353".to_string()
+        } else {
+            bind_addr.trim().to_string()
+        };
+
+        let decoy_str = decoy_ip.trim();
+        let decoy_v4: Ipv4Addr = if decoy_str.is_empty() || decoy_str.eq_ignore_ascii_case("auto") {
+            detect_local_ipv4()
+        } else {
+            decoy_str
+                .parse::<Ipv4Addr>()
+                .map_err(|_| format!("Invalid IPv4 decoy_ip '{decoy_str}' (use e.g. 192.168.1.50 or 'auto')"))?
+        };
+
+        let upstream = {
+            let u = upstream_dns.trim();
+            if u.is_empty() {
+                "1.1.1.1:53".to_string()
+            } else if u.contains(':') {
+                u.to_string()
+            } else {
+                format!("{u}:53")
+            }
+        };
+
+        let custom: Vec<String> = extra_domains
+            .into_iter()
+            .map(|d| d.trim().trim_start_matches('.').to_ascii_lowercase())
+            .filter(|d| !d.is_empty())
+            .collect();
+
+        let sock = Arc::new(UdpSocket::bind(&bind).await.map_err(|e| {
+            format!(
+                "UDP DNS bind failed on {bind}: {e}. For port 53, grant cap_net_bind_service and bind <LAN_IP>:53 (avoids systemd-resolved on 127.0.0.53:53), or use 0.0.0.0:5353."
+            )
+        })?);
+
+        let (tx, mut rx) = watch::channel(false);
+        *self.dns.shutdown_tx.write().unwrap() = Some(tx);
+        *self.dns.running.write().unwrap() = true;
+        *self.dns.bind_addr.write().unwrap() = bind;
+        *self.dns.decoy_ip.write().unwrap() = decoy_v4.to_string();
+        *self.dns.upstream_dns.write().unwrap() = upstream.clone();
+        *self.dns.custom_domains.write().unwrap() = custom.clone();
+
+        let state = self.dns.clone();
+        let sem = Arc::new(Semaphore::new(128));
+
+        tokio::spawn(async move {
+            let mut buf = vec![0u8; 1500];
+            loop {
+                tokio::select! {
+                    _ = rx.changed() => {
+                        if *rx.borrow() {
+                            break;
+                        }
+                    }
+                    recv = sock.recv_from(&mut buf) => {
+                        let Ok((n, peer)) = recv else { break };
+                        if n < 12 {
+                            continue;
+                        }
+                        let pkt = buf[..n].to_vec();
+                        let Some((domain, qtype, q_end)) = parse_dns_question(&pkt) else {
+                            continue;
+                        };
+                        *state.total_queries.write().unwrap() += 1;
+
+                        if matches_acr_domain(&domain, &custom) {
+                            let (reply, action) = build_dns_sinkhole_reply(&pkt, q_end, qtype, decoy_v4);
+                            let _ = sock.send_to(&reply, peer).await;
+                            *state.sinkholed_count.write().unwrap() += 1;
+                            let ans = if action == "SINKHOLED_A" {
+                                decoy_v4.to_string()
+                            } else {
+                                "NODATA (force IPv4 decoy)".to_string()
+                            };
+                            push_dns_hit(&state, peer.to_string(), domain, qtype_name(qtype), action, ans);
+                        } else {
+                            let Ok(permit) = sem.clone().try_acquire_owned() else {
+                                continue;
+                            };
+                            let sock_c = sock.clone();
+                            let up_c = upstream.clone();
+                            let state_c = state.clone();
+                            tokio::spawn(async move {
+                                let _permit = permit;
+                                if let Ok(fwd) = UdpSocket::bind("0.0.0.0:0").await {
+                                    if fwd.send_to(&pkt, &up_c).await.is_ok() {
+                                        let mut rbuf = vec![0u8; 1500];
+                                        if let Ok(Ok((rn, _))) = tokio::time::timeout(
+                                            Duration::from_millis(2500),
+                                            fwd.recv_from(&mut rbuf),
+                                        ).await {
+                                            let _ = sock_c.send_to(&rbuf[..rn], peer).await;
+                                            *state_c.forwarded_count.write().unwrap() += 1;
+                                            push_dns_hit(
+                                                &state_c,
+                                                peer.to_string(),
+                                                domain,
+                                                qtype_name(qtype),
+                                                "FORWARDED",
+                                                up_c,
+                                            );
+                                        }
+                                    }
+                                }
+                            });
+                        }
+                    }
+                }
+            }
+            *state.running.write().unwrap() = false;
+        });
+
+        Ok(self.dns_status())
+    }
+}
+
+fn push_dns_hit(
+    state: &Arc<DnsSinkholeState>,
+    client_addr: String,
+    domain: String,
+    qtype: String,
+    action: &str,
+    answer: String,
+) {
+    let id = {
+        let mut g = state.next_id.write().unwrap();
+        let v = *g;
+        *g += 1;
+        v
+    };
+    let ts = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let mut q = state.hits.write().unwrap();
+    if q.len() >= 150 {
+        q.pop_front();
+    }
+    q.push_back(DnsHit {
+        id,
+        ts,
+        client_addr,
+        domain,
+        qtype,
+        action: action.to_string(),
+        answer,
+    });
+}
+
+fn matches_acr_domain(qname: &str, custom: &[String]) -> bool {
+    let q = qname.trim_end_matches('.').to_ascii_lowercase();
+    for &dom in DNS_ACR_DOMAINS {
+        if q == dom || q.ends_with(&format!(".{dom}")) {
+            return true;
+        }
+    }
+    for dom in custom {
+        if q == *dom || q.ends_with(&format!(".{dom}")) {
+            return true;
+        }
+    }
+    false
+}
+
+fn parse_dns_question(pkt: &[u8]) -> Option<(String, u16, usize)> {
+    if pkt.len() < 12 {
+        return None;
+    }
+    let qdcount = u16::from_be_bytes([pkt[4], pkt[5]]);
+    if qdcount == 0 {
+        return None;
+    }
+    let mut pos = 12usize;
+    let mut labels = Vec::new();
+    for _ in 0..128 {
+        let len = *pkt.get(pos)? as usize;
+        if len == 0 {
+            pos += 1;
+            break;
+        }
+        if (len & 0xC0) != 0 {
+            return None;
+        }
+        pos += 1;
+        if pos + len > pkt.len() {
+            return None;
+        }
+        labels.push(String::from_utf8_lossy(&pkt[pos..pos + len]).to_ascii_lowercase());
+        pos += len;
+    }
+    if pos + 4 > pkt.len() || labels.is_empty() {
+        return None;
+    }
+    let qtype = u16::from_be_bytes([pkt[pos], pkt[pos + 1]]);
+    Some((labels.join("."), qtype, pos + 4))
+}
+
+fn build_dns_sinkhole_reply(
+    pkt: &[u8],
+    question_end: usize,
+    qtype: u16,
+    decoy_ip: Ipv4Addr,
+) -> (Vec<u8>, &'static str) {
+    let mut out = Vec::with_capacity(question_end + 16);
+    out.extend_from_slice(&pkt[0..2]); // TXID
+    out.push(0x80 | (pkt[2] & 0x79));  // QR=1, preserve OPCODE + RD
+    out.push(0x80);                    // RA=1, NOERROR
+    out.extend_from_slice(&1u16.to_be_bytes()); // QDCOUNT=1
+
+    if qtype == 1 {
+        out.extend_from_slice(&1u16.to_be_bytes()); // ANCOUNT=1
+        out.extend_from_slice(&0u16.to_be_bytes()); // NSCOUNT=0
+        out.extend_from_slice(&0u16.to_be_bytes()); // ARCOUNT=0
+        out.extend_from_slice(&pkt[12..question_end]);
+        out.extend_from_slice(&[0xC0, 0x0C]);       // Name pointer -> offset 12
+        out.extend_from_slice(&1u16.to_be_bytes()); // TYPE A
+        out.extend_from_slice(&1u16.to_be_bytes()); // CLASS IN
+        out.extend_from_slice(&60u32.to_be_bytes()); // TTL 60s
+        out.extend_from_slice(&4u16.to_be_bytes()); // RDLENGTH 4
+        out.extend_from_slice(&decoy_ip.octets());
+        (out, "SINKHOLED_A")
+    } else {
+        out.extend_from_slice(&0u16.to_be_bytes()); // ANCOUNT=0 (NODATA)
+        out.extend_from_slice(&0u16.to_be_bytes());
+        out.extend_from_slice(&0u16.to_be_bytes());
+        out.extend_from_slice(&pkt[12..question_end]);
+        (out, "SINKHOLED_NODATA")
+    }
+}
+
+fn qtype_name(qtype: u16) -> String {
+    match qtype {
+        1 => "A".into(),
+        2 => "NS".into(),
+        5 => "CNAME".into(),
+        12 => "PTR".into(),
+        15 => "MX".into(),
+        16 => "TXT".into(),
+        28 => "AAAA".into(),
+        33 => "SRV".into(),
+        64 => "SVCB".into(),
+        65 => "HTTPS".into(),
+        _ => format!("TYPE{qtype}"),
+    }
+}
+
+fn detect_local_ipv4() -> Ipv4Addr {
+    if let Ok(sock) = std::net::UdpSocket::bind("0.0.0.0:0") {
+        if sock.connect("1.1.1.1:53").is_ok() {
+            if let Ok(SocketAddr::V4(v4)) = sock.local_addr() {
+                return *v4.ip();
+            }
+        }
+    }
+    Ipv4Addr::LOCALHOST
 }

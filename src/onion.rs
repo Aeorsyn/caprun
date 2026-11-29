@@ -7,7 +7,8 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, RwLock};
-use std::time::Duration;
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const SOCKS_PORT: u16 = 9150;
 const CTRL_PORT: u16 = 9151;
@@ -50,6 +51,9 @@ pub struct OnionFetchResult {
     pub headers: String,
     pub body_preview: String,
     pub byte_len: usize,
+    pub trap_score: u8,
+    pub verdict: String,
+    pub traps: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -63,6 +67,9 @@ pub struct OnionRouter {
     strict_nodes: Arc<RwLock<bool>>,
     hs_enabled: Arc<RwLock<bool>>,
     hs_auth: Arc<RwLock<bool>>,
+    recent_traps: Arc<RwLock<VecDeque<OnionThreatEvent>>>,
+    auto_rotate: Arc<RwLock<bool>>,
+    last_auto_rotate: Arc<RwLock<u64>>,
 }
 
 impl Default for OnionRouter {
@@ -92,6 +99,9 @@ impl OnionRouter {
             strict_nodes: Arc::new(RwLock::new(true)),
             hs_enabled: Arc::new(RwLock::new(base_dir.join("opsdeck_hs").join("hostname").exists())),
             hs_auth: Arc::new(RwLock::new(base_dir.join("opsdeck_hs").join("authorized_clients").join("caprun_mobile.auth").exists())),
+            recent_traps: Arc::new(RwLock::new(VecDeque::new())),
+            auto_rotate: Arc::new(RwLock::new(false)),
+            last_auto_rotate: Arc::new(RwLock::new(0)),
         }
     }
 
@@ -238,6 +248,22 @@ impl OnionRouter {
         let status_line = headers.lines().next().unwrap_or("HTTP (no status line)").to_string();
         let preview: String = body.chars().take(4000).collect();
 
+        let (trap_score, verdict, traps) = scan_onion_page_traps(u, headers, body);
+        if !traps.is_empty() {
+            let mut q = self.recent_traps.write().unwrap();
+            for t in &traps {
+                if q.len() >= 40 {
+                    q.pop_front();
+                }
+                q.push_back(OnionThreatEvent {
+                    ts: now_s(),
+                    severity: if trap_score >= 60 { "CRITICAL".into() } else { "HIGH".into() },
+                    category: "PAGE_TRAP".into(),
+                    detail: format!("{u} -> {t}"),
+                });
+            }
+        }
+
         Ok(OnionFetchResult {
             ok: true,
             url: u.to_string(),
@@ -245,6 +271,9 @@ impl OnionRouter {
             headers: headers.to_string(),
             body_preview: preview,
             byte_len: body.len(),
+            trap_score,
+            verdict,
+            traps,
         })
     }
 
@@ -286,7 +315,7 @@ impl OnionRouter {
             bootstrap,
             circuits,
             browser_cmd: format!(
-                "chromium --user-data-dir=/tmp/caprun-onion-browser --proxy-server=\"socks5://127.0.0.1:{SOCKS_PORT}\" --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\""
+                "chromium --user-data-dir=/tmp/caprun-onion-browser --incognito --proxy-server=\"socks5://127.0.0.1:{SOCKS_PORT}\" --host-resolver-rules=\"MAP * ~NOTFOUND , EXCLUDE 127.0.0.1\" --force-webrtc-ip-handling-policy=disable_non_proxied_udp --disable-quic --disable-background-networking"
             ),
         }
     }
@@ -849,4 +878,493 @@ fn render_onion_qr_svg(data: &str) -> Option<String> {
             .light_color(svg::Color("#ffffff"))
             .build(),
     )
+}
+
+// ==================== ONION COUNTER-SURVEILLANCE & TARGETING RADAR ====================
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OnionThreatEvent {
+    pub ts: u64,
+    pub severity: String, // "CRITICAL" | "HIGH" | "MEDIUM" | "INFO"
+    pub category: String, // "PING_ICMP" | "PORT_PROBE" | "WEBRTC_STUN_LEAK" | "DNS_LEAK" | "TOR_LOG_ALERT" | "CIRCUIT_ANOMALY" | "PROXY_PROBE" | "PAGE_TRAP"
+    pub detail: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct OnionRadarReport {
+    pub ok: bool,
+    pub onion_running: bool,
+    pub threat_level: String, // "CLEAR" | "ELEVATED" | "TARGETED"
+    pub threat_score: u8,
+    pub active_circuits: usize,
+    pub ping_probe_count: usize,
+    pub leak_count: usize,
+    pub tor_log_alerts: usize,
+    pub page_trap_count: usize,
+    pub auto_rotate: bool,
+    pub events: Vec<OnionThreatEvent>,
+}
+
+impl OnionRouter {
+    pub fn clear_radar(&self) {
+        self.recent_traps.write().unwrap().clear();
+    }
+
+    pub fn evade_now(&self, release_pinned_exit: bool) -> Result<String, String> {
+        if !self.is_control_alive() {
+            return Err("Onion Router is stopped — start it first to rotate circuits.".into());
+        }
+        if release_pinned_exit {
+            *self.exit_nodes.write().unwrap() = String::new();
+            let _ = self.write_torrc();
+            let _ = self.control_cmd("RESETCONF ExitNodes StrictNodes");
+        }
+        self.control_cmd("SIGNAL NEWNYM")?;
+        Ok(if release_pinned_exit {
+            "EVADE executed: burned all active circuits (SIGNAL NEWNYM) and released pinned exit node.".into()
+        } else {
+            "EVADE executed: burned all active circuits and requested fresh 3-hop paths (SIGNAL NEWNYM).".into()
+        })
+    }
+
+    pub fn threat_radar(
+        &self,
+        flows: &[(u64, String, String, u16, String, u16, u64, Vec<u8>)],
+    ) -> OnionRadarReport {
+        let running = self.is_control_alive();
+        let mut events: Vec<OnionThreatEvent> = Vec::new();
+        let mut score: u8 = 0;
+        let mut ping_probe_count = 0usize;
+        let mut leak_count = 0usize;
+        let mut tor_log_alerts = 0usize;
+        let ts = now_s();
+
+        // 1. Wire inspection: ICMP pings, port-probe bursts, WebRTC STUN leaks, non-Tor DNS leaks
+        let mut ports_by_src: HashMap<String, HashSet<u16>> = HashMap::new();
+        let mut stun_seen = HashSet::new();
+        let mut dns_seen = HashSet::new();
+        let mut icmp_seen = HashSet::new();
+
+        for (_fid, proto, src_ip, _sp, dst_ip, dst_port, pkts, _payload) in flows {
+            let p_up = proto.to_ascii_uppercase();
+
+            // Inbound or wire ICMP ping activity
+            if p_up == "ICMP" || p_up == "ICMPV6" {
+                let key = format!("{src_ip}->{dst_ip}");
+                if icmp_seen.insert(key.clone()) {
+                    ping_probe_count += 1;
+                    score = score.saturating_add(25);
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "HIGH".into(),
+                        category: "PING_ICMP".into(),
+                        detail: format!("Active ICMP ping detected on wire: {src_ip} -> {dst_ip} ({pkts} pkts)"),
+                    });
+                }
+            }
+
+            // Track distinct destination ports per remote source to spot active port scans
+            if !src_ip.starts_with("127.") && *dst_port > 0 {
+                ports_by_src.entry(src_ip.clone()).or_default().insert(*dst_port);
+            }
+
+            if running {
+                // WebRTC STUN/TURN UDP unmasking check (3478, 3479, 5349, 19302, 19305)
+                if matches!(*dst_port, 3478 | 3479 | 5349 | 19302 | 19305)
+                    && !dst_ip.starts_with("127.")
+                {
+                    let key = format!("{dst_ip}:{dst_port}");
+                    if stun_seen.insert(key.clone()) {
+                        leak_count += 1;
+                        score = score.saturating_add(45);
+                        events.push(OnionThreatEvent {
+                            ts,
+                            severity: "CRITICAL".into(),
+                            category: "WEBRTC_STUN_LEAK".into(),
+                            detail: format!("WebRTC STUN/TURN leak outside Tor (:9150) -> {dst_ip}:{dst_port} (can unmask real IP)"),
+                        });
+                    }
+                }
+
+                // Plaintext clearnet DNS leak bypassing Tor DNSPort (:9153)
+                if *dst_port == 53 && !dst_ip.starts_with("127.") {
+                    if dns_seen.insert(dst_ip.clone()) {
+                        leak_count += 1;
+                        score = score.saturating_add(25);
+                        events.push(OnionThreatEvent {
+                            ts,
+                            severity: "HIGH".into(),
+                            category: "DNS_LEAK".into(),
+                            detail: format!("Clearnet DNS (:53) left wlo1 to {dst_ip} while Onion Router is active"),
+                        });
+                    }
+                }
+            }
+        }
+
+        for (src, ports) in ports_by_src {
+            if ports.len() >= 6 {
+                ping_probe_count += 1;
+                score = score.saturating_add(35);
+                events.push(OnionThreatEvent {
+                    ts,
+                    severity: "HIGH".into(),
+                    category: "PORT_PROBE".into(),
+                    detail: format!("Host {src} touched {} distinct ports on your wire (active scan/probe)", ports.len()),
+                });
+            }
+        }
+
+        // 2. Tor daemon log forensic audit (path bias, BadExit, HTTP/non-SOCKS localhost probes, TLS/DPI errors)
+        if let Ok(log_txt) = fs::read_to_string(&self.log_path) {
+            let lines: Vec<&str> = log_txt.lines().collect();
+            let start = lines.len().saturating_sub(140);
+            let mut seen_cats = HashSet::new();
+            for ln in &lines[start..] {
+                let low = ln.to_ascii_lowercase();
+                if low.contains("path bias") && seen_cats.insert("path_bias") {
+                    tor_log_alerts += 1;
+                    score = score.saturating_add(45);
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "CRITICAL".into(),
+                        category: "TOR_LOG_ALERT".into(),
+                        detail: format!("Tor Path-Bias warning (possible circuit correlation/attack): {}", trim_log(ln)),
+                    });
+                } else if low.contains("badexit") && seen_cats.insert("badexit") {
+                    tor_log_alerts += 1;
+                    score = score.saturating_add(40);
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "CRITICAL".into(),
+                        category: "TOR_LOG_ALERT".into(),
+                        detail: format!("BadExit relay alert in tor.log: {}", trim_log(ln)),
+                    });
+                } else if (low.contains("as an http proxy") || low.contains("invalid socks") || low.contains("non-socks"))
+                    && seen_cats.insert("proxy_probe")
+                {
+                    tor_log_alerts += 1;
+                    score = score.saturating_add(30);
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "HIGH".into(),
+                        category: "PROXY_PROBE".into(),
+                        detail: format!("Localhost :9150 probed by non-SOCKS/HTTP script or misconfigured app: {}", trim_log(ln)),
+                    });
+                } else if low.contains("clock skew") && seen_cats.insert("clock_skew") {
+                    tor_log_alerts += 1;
+                    score = score.saturating_add(25);
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "HIGH".into(),
+                        category: "TOR_LOG_ALERT".into(),
+                        detail: format!("Clock-skew / timestamp tampering alert: {}", trim_log(ln)),
+                    });
+                } else if (low.contains("tls error") || low.contains("ssl handshake") || low.contains("guard") && low.contains("failing"))
+                    && seen_cats.insert("dpi_guard")
+                {
+                    tor_log_alerts += 1;
+                    score = score.saturating_add(20);
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "MEDIUM".into(),
+                        category: "TOR_LOG_ALERT".into(),
+                        detail: format!("Guard / TLS disruption (possible ISP DPI inspection or throttling): {}", trim_log(ln)),
+                    });
+                }
+            }
+        }
+
+        // 3. Circuit integrity check via ControlPort
+        let mut active_circuits = 0usize;
+        if running {
+            if let Ok(lines) = self.control_cmd("GETINFO circuit-status") {
+                let circuits = parse_circuits(&lines);
+                active_circuits = circuits.len();
+                for c in &circuits {
+                    if c.purpose == "GENERAL" && c.hops.len() < 3 {
+                        score = score.saturating_add(35);
+                        events.push(OnionThreatEvent {
+                            ts,
+                            severity: "HIGH".into(),
+                            category: "CIRCUIT_ANOMALY".into(),
+                            detail: format!("Circuit #{} built with only {} hop(s) instead of 3", c.id, c.hops.len()),
+                        });
+                    }
+                    let fps: HashSet<&str> = c.hops.iter().map(|h| h.fingerprint.as_str()).collect();
+                    if fps.len() != c.hops.len() {
+                        score = score.saturating_add(40);
+                        events.push(OnionThreatEvent {
+                            ts,
+                            severity: "CRITICAL".into(),
+                            category: "CIRCUIT_ANOMALY".into(),
+                            detail: format!("Circuit #{} reused a relay fingerprint in the same path", c.id),
+                        });
+                    }
+                }
+            }
+        }
+
+        // 4. Localhost port-probe & Hidden Service burst check (/proc/net/tcp)
+        let (socks_conns, ctrl_conns, hs_conns) = count_local_port_conns();
+        if ctrl_conns >= 3 {
+            ping_probe_count += 1;
+            score = score.saturating_add(35);
+            events.push(OnionThreatEvent {
+                ts,
+                severity: "HIGH".into(),
+                category: "PROXY_PROBE".into(),
+                detail: format!("Unusual concurrent sockets ({ctrl_conns}) targeting Tor ControlPort :9151"),
+            });
+        }
+        if socks_conns >= 35 {
+            score = score.saturating_add(20);
+            events.push(OnionThreatEvent {
+                ts,
+                severity: "MEDIUM".into(),
+                category: "PROXY_PROBE".into(),
+                detail: format!("High SOCKS5 (:9150) connection burst ({socks_conns} active sockets)"),
+            });
+        }
+        if *self.hs_enabled.read().unwrap() && hs_conns >= 25 {
+            ping_probe_count += 1;
+            score = score.saturating_add(30);
+            events.push(OnionThreatEvent {
+                ts,
+                severity: "HIGH".into(),
+                category: "PORT_PROBE".into(),
+                detail: format!("Inbound traffic surge ({hs_conns} sockets) on OpsDeck :8095 while .onion v3 service is live"),
+            });
+        }
+
+        // 5. Merge recent .onion / web page targeting traps
+        let trapped: Vec<OnionThreatEvent> = self.recent_traps.read().unwrap().iter().cloned().collect();
+        let page_trap_count = trapped.len();
+        if page_trap_count > 0 {
+            score = score.saturating_add((page_trap_count as u8 * 20).min(55));
+            events.extend(trapped);
+        }
+
+        let threat_score = score.min(100);
+        let threat_level = if threat_score >= 55 {
+            "TARGETED".to_string()
+        } else if threat_score >= 20 {
+            "ELEVATED".to_string()
+        } else {
+            "CLEAR".to_string()
+        };
+
+        let auto_rot = *self.auto_rotate.read().unwrap();
+        if auto_rot && running && threat_score >= 55 {
+            let mut last = self.last_auto_rotate.write().unwrap();
+            if ts.saturating_sub(*last) >= 30 {
+                *last = ts;
+                if self.control_cmd("SIGNAL NEWNYM").is_ok() {
+                    events.push(OnionThreatEvent {
+                        ts,
+                        severity: "INFO".into(),
+                        category: "AUTO_ROTATE".into(),
+                        detail: "Auto-rotated Tor circuits (SIGNAL NEWNYM) after high-severity leak/health alert.".into(),
+                    });
+                }
+            }
+        }
+
+        OnionRadarReport {
+            auto_rotate: auto_rot,
+            ok: true,
+            onion_running: running,
+            threat_level,
+            threat_score,
+            active_circuits,
+            ping_probe_count,
+            leak_count,
+            tor_log_alerts,
+            page_trap_count,
+            events,
+        }
+    }
+}
+
+fn scan_onion_page_traps(url: &str, headers: &str, body: &str) -> (u8, String, Vec<String>) {
+    let is_onion = url.to_ascii_lowercase().contains(".onion");
+    let low_h = headers.to_ascii_lowercase();
+    let low_b = body.to_ascii_lowercase();
+    let mut traps = Vec::new();
+    let mut score: u8 = 0;
+
+    // 1. Clearnet canary / deanonymization asset embedded inside a .onion page
+    if is_onion {
+        if low_b.contains("src=\"http://")
+            || low_b.contains("src=\"https://")
+            || low_b.contains("href=\"https://")
+        {
+            if !low_b.contains(".onion\"") {
+                traps.push("CLEARNET_CANARY: .onion page embeds external clearnet resource (unmasking/tracking risk)".into());
+                score = score.saturating_add(50);
+            }
+        }
+        if low_h.contains("location: http") && !low_h.contains(".onion") {
+            traps.push("CLEARNET_REDIRECT: .onion server redirects out to clearnet URL".into());
+            score = score.saturating_add(45);
+        }
+    }
+
+    // 2. WebRTC STUN/ICE IP-unmasking script
+    if low_b.contains("rtcpeerconnection") || low_b.contains("stun:") || low_b.contains("turn:") {
+        traps.push("WEBRTC_IP_PROBE: Page contains RTCPeerConnection / STUN IP-discovery code".into());
+        score = score.saturating_add(45);
+    }
+
+    // 3. Browser localhost port-scanning script (probes 127.0.0.1 / Tor ports)
+    if low_b.contains("127.0.0.1:9150")
+        || low_b.contains("127.0.0.1:9050")
+        || low_b.contains("127.0.0.1:9151")
+        || low_b.contains("localhost:9150")
+        || (low_b.contains("ws://127.0.0.1") || low_b.contains("http://127.0.0.1"))
+    {
+        traps.push("LOCALHOST_PORT_SCAN: Script actively probes local Tor/loopback ports".into());
+        score = score.saturating_add(45);
+    }
+
+    // 4. Active fingerprinting (Canvas, AudioContext, WebGL renderer)
+    let mut fp_hits = Vec::new();
+    for (pat, name) in [
+        ("todataurl(", "Canvas"),
+        ("getimagedata(", "CanvasPixels"),
+        ("audiocontext", "AudioFingerprint"),
+        ("webgl_debug_renderer_info", "WebGL_GPU"),
+        ("navigator.hardwareconcurrency", "CPU_Cores"),
+    ] {
+        if low_b.contains(pat) {
+            fp_hits.push(name);
+        }
+    }
+    if fp_hits.len() >= 2 {
+        traps.push(format!("ACTIVE_FINGERPRINTING: Script profiles browser via {}", fp_hits.join("+")));
+        score = score.saturating_add(30);
+    }
+
+    // 5. ETag / Set-Cookie tracking beacons on .onion
+    if is_onion && (low_h.contains("set-cookie:") && low_h.contains("etag:")) {
+        traps.push("TRACKING_HEADERS: .onion response sets persistent Cookie + ETag correlation tokens".into());
+        score = score.saturating_add(15);
+    }
+
+    let final_score = score.min(100);
+    let verdict = if final_score >= 55 {
+        "TARGETING_TRAP_DETECTED".into()
+    } else if final_score >= 20 {
+        "TRACKING_OR_FINGERPRINTING".into()
+    } else {
+        "CLEAN_PAGE".into()
+    };
+    (final_score, verdict, traps)
+}
+
+fn count_local_port_conns() -> (usize, usize, usize) {
+    let mut socks = 0usize;
+    let mut ctrl = 0usize;
+    let mut hs = 0usize;
+    if let Ok(txt) = fs::read_to_string("/proc/net/tcp") {
+        for line in txt.lines().skip(1) {
+            let cols: Vec<&str> = line.split_whitespace().collect();
+            if cols.len() < 4 || cols[3] != "01" {
+                continue; // ESTABLISHED only
+            }
+            if let Some(hex_p) = cols[1].split(':').nth(1) {
+                if let Ok(port) = u16::from_str_radix(hex_p, 16) {
+                    if port == SOCKS_PORT {
+                        socks += 1;
+                    } else if port == CTRL_PORT {
+                        ctrl += 1;
+                    } else if port == 8095 {
+                        hs += 1;
+                    }
+                }
+            }
+        }
+    }
+    (socks, ctrl, hs)
+}
+
+fn trim_log(s: &str) -> String {
+    s.trim().chars().take(150).collect()
+}
+
+fn now_s() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
+impl OnionRouter {
+    pub fn set_auto_rotate(&self, enabled: bool) -> bool {
+        *self.auto_rotate.write().unwrap() = enabled;
+        enabled
+    }
+
+    /// Launches a local isolated browser profile pre-locked to 127.0.0.1:9150
+    /// with WebRTC non-proxied UDP and QUIC/HTTP3 disabled.
+    pub fn launch_hardened_browser(&self, start_url: &str) -> Result<String, String> {
+        if !self.is_control_alive() {
+            return Err("Start the Onion Router first so 127.0.0.1:9150 is listening.".into());
+        }
+        let target = {
+            let u = start_url.trim();
+            if u.starts_with("http://") || u.starts_with("https://") {
+                u.to_string()
+            } else {
+                "https://check.torproject.org".to_string()
+            }
+        };
+
+        for bin in ["chromium", "chromium-browser", "google-chrome", "brave-browser"] {
+            if bin_exists(bin) {
+                Command::new(bin)
+                    .args([
+                        "--user-data-dir=/tmp/caprun-onion-browser",
+                        "--incognito",
+                        &format!("--proxy-server=socks5://127.0.0.1:{SOCKS_PORT}"),
+                        "--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1",
+                        "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+                        "--disable-quic",
+                        "--disable-background-networking",
+                        &target,
+                    ])
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .map_err(|e| format!("Failed launching {bin}: {e}"))?;
+                return Ok(format!("Launched isolated {bin} locked to socks5h://127.0.0.1:{SOCKS_PORT} -> {target}"));
+            }
+        }
+
+        if bin_exists("firefox") {
+            let prof = PathBuf::from("/tmp/caprun-onion-ff");
+            let _ = fs::create_dir_all(&prof);
+            let prefs = format!(
+                "user_pref(\"network.proxy.type\", 1);\n\
+                 user_pref(\"network.proxy.socks\", \"127.0.0.1\");\n\
+                 user_pref(\"network.proxy.socks_port\", {SOCKS_PORT});\n\
+                 user_pref(\"network.proxy.socks_version\", 5);\n\
+                 user_pref(\"network.proxy.socks_remote_dns\", true);\n\
+                 user_pref(\"media.peerconnection.enabled\", false);\n\
+                 user_pref(\"network.http.http3.enabled\", false);\n"
+            );
+            let _ = fs::write(prof.join("user.js"), prefs);
+            Command::new("firefox")
+                .args(["--profile", &prof.to_string_lossy(), "--no-remote", "--private-window", &target])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .map_err(|e| format!("Failed launching firefox: {e}"))?;
+            return Ok(format!("Launched isolated Firefox locked to socks5h://127.0.0.1:{SOCKS_PORT} -> {target}"));
+        }
+
+        Err("No supported browser found (checked chromium, google-chrome, brave-browser, firefox).".into())
+    }
 }

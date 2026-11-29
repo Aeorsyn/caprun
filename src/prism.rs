@@ -49,6 +49,7 @@ pub struct ShadowRule {
     pub created_ts: u64,
 }
 
+#[allow(dead_code)]
 #[derive(Default)]
 struct FlowTelemetry {
     timestamps_ms: VecDeque<u64>,

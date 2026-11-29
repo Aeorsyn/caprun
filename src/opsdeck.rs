@@ -248,6 +248,11 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/onion/service/status", get(api_onion_hs_status))
         .route("/api/onion/service/enable", post(api_onion_hs_enable))
         .route("/api/onion/service/disable", post(api_onion_hs_disable))
+        .route("/api/onion/radar", get(api_onion_radar))
+        .route("/api/onion/evade", post(api_onion_evade))
+        .route("/api/onion/clear_radar", post(api_onion_clear_radar))
+        .route("/api/onion/auto_rotate", post(api_onion_auto_rotate))
+        .route("/api/onion/launch_browser", post(api_onion_launch_browser))
         .route("/api/intel/flow", post(api_intel_flow))
         .route("/api/intel/stego_scan", post(api_intel_stego_scan))
         .route("/api/mirage/status", get(api_mirage_status))
@@ -259,6 +264,10 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/sentinel/acr", post(api_sentinel_acr))
         .route("/api/sentinel/phish", post(api_sentinel_phish))
         .route("/api/sentinel/vocal", post(api_sentinel_vocal))
+        .route("/api/sentinel/dns/status", get(api_sentinel_dns_status))
+        .route("/api/sentinel/dns/start", post(api_sentinel_dns_start))
+        .route("/api/sentinel/dns/stop", post(api_sentinel_dns_stop))
+        .route("/api/sentinel/dns/clear", post(api_sentinel_dns_clear))
             .with_state(state);
 
         println!("caprun 10-tab OpsDeck ({xdp_mode} | wire_sniffer={sniffer_ok}) -> http://localhost:{port}");
@@ -454,6 +463,7 @@ async fn api_llm_inspect(State(st): State<Arc<SharedState>>, Json(r): Json<LlmRe
     }
 }
 
+#[allow(dead_code)]
 #[derive(Deserialize)]
 struct KeylogUploadReq {
     mode: String,          // "path" | "keylog_text" | "pcap_b64" | "raw_decrypt"
@@ -1201,4 +1211,110 @@ async fn api_sentinel_vocal(
     }
 
     Json(serde_json::to_value(rep).unwrap_or_default())
+}
+
+#[derive(Deserialize)]
+struct DnsSinkholeStartReq {
+    bind_addr: Option<String>,
+    decoy_ip: Option<String>,
+    upstream_dns: Option<String>,
+    extra_domains: Option<Vec<String>>,
+}
+
+async fn api_sentinel_dns_status(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(st.sentinel.dns_status()).unwrap_or_default())
+}
+
+async fn api_sentinel_dns_start(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<DnsSinkholeStartReq>,
+) -> Json<serde_json::Value> {
+    match st
+        .sentinel
+        .dns_start(
+            r.bind_addr.unwrap_or_else(|| "0.0.0.0:5353".into()),
+            r.decoy_ip.unwrap_or_else(|| "auto".into()),
+            r.upstream_dns.unwrap_or_else(|| "1.1.1.1:53".into()),
+            r.extra_domains.unwrap_or_default(),
+        )
+        .await
+    {
+        Ok(status) => Json(serde_json::to_value(status).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_sentinel_dns_stop(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(st.sentinel.dns_stop()).unwrap_or_default())
+}
+
+async fn api_sentinel_dns_clear(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(st.sentinel.dns_clear()).unwrap_or_default())
+}
+
+#[derive(Deserialize)]
+struct OnionEvadeReq {
+    release_pinned_exit: Option<bool>,
+}
+
+async fn api_onion_radar(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let flows = st.spiderweb.lock().unwrap().recent_flow_samples();
+    let onion = st.onion.clone();
+    let rep = tokio::task::spawn_blocking(move || onion.threat_radar(&flows))
+        .await
+        .unwrap_or_else(|_| st.onion.threat_radar(&[]));
+    Json(serde_json::to_value(rep).unwrap_or_default())
+}
+
+async fn api_onion_evade(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<OnionEvadeReq>,
+) -> Json<serde_json::Value> {
+    let onion = st.onion.clone();
+    let drop_pin = r.release_pinned_exit.unwrap_or(true);
+    let res = tokio::task::spawn_blocking(move || onion.evade_now(drop_pin))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_onion_clear_radar(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    st.onion.clear_radar();
+    Json(serde_json::json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct OnionAutoRotateReq {
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct OnionBrowserReq {
+    url: Option<String>,
+}
+
+async fn api_onion_auto_rotate(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<OnionAutoRotateReq>,
+) -> Json<serde_json::Value> {
+    let enabled = st.onion.set_auto_rotate(r.enabled);
+    Json(serde_json::json!({ "ok": true, "auto_rotate": enabled }))
+}
+
+async fn api_onion_launch_browser(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<OnionBrowserReq>,
+) -> Json<serde_json::Value> {
+    let onion = st.onion.clone();
+    let url = r.url.unwrap_or_else(|| "https://check.torproject.org".into());
+    let res = tokio::task::spawn_blocking(move || onion.launch_hardened_browser(&url))
+        .await
+        .unwrap_or_else(|e| Err(format!("Join error: {e}")));
+    match res {
+        Ok(msg) => Json(serde_json::json!({ "ok": true, "message": msg })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
 }
