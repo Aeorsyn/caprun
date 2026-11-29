@@ -4,3 +4,4 @@
 *.sock
 __pycache__/
 target/
+dist/
