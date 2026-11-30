@@ -55,6 +55,8 @@ struct SharedState {
     pub sentinel: crate::sentinel::SentinelEngine,
     pub forge: crate::forge::ForgeEngine,
     pub suite: crate::silicon_suite::SiliconSuite,
+    pub sandbox: crate::sandbox::SandboxEngine,
+    pub browser: crate::browser::BrowserEngine,
 }
 
 fn push_event(st: &SharedState, line: String, x: u32, y: u32, amp: f32) {
@@ -158,6 +160,8 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         sentinel: crate::sentinel::SentinelEngine::new(),
         forge: crate::forge::ForgeEngine::new(),
         suite: crate::silicon_suite::SiliconSuite::new(),
+        sandbox: crate::sandbox::SandboxEngine::new(),
+        browser: crate::browser::BrowserEngine::new(),
 });
 
         // 1. Live AF_PACKET wire sniffer -> feeds BOTH Cortex 1 (STDP) and Cortex 2 (Chronovisor) + Spiderweb
@@ -297,6 +301,21 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/suite/pixelsieve/trash", post(api_suite_pixelsieve_trash))
         .route("/api/suite/vault/password", post(api_suite_vault_password))
         .route("/api/suite/vault/secrets", post(api_suite_vault_secrets))
+        .route("/api/sandbox/status", get(api_sandbox_status))
+        .route("/api/sandbox/telemetry", get(api_sandbox_telemetry))
+        .route("/api/sandbox/mode", post(api_sandbox_mode))
+        .route("/api/sandbox/telemetry/clear", post(api_sandbox_telemetry_clear))
+        .route("/api/sandbox/analyze", post(api_sandbox_analyze))
+        .route("/api/browser/view", get(api_browser_view))
+        .route("/api/browser/meta", get(api_browser_meta))
+        .route("/api/browser/triage", post(api_browser_triage))
+        .route("/wisp", get(api_sandbox_wisp))
+        .route("/wisp/", get(api_sandbox_wisp))
+        .route("/sandbox", get(api_sandbox_index))
+        .route("/sandbox/", get(api_sandbox_index))
+        .route("/assets/{*path}", get(api_sandbox_root_asset))
+        .route("/sandbox/{*path}", get(api_sandbox_asset))
+        .layer(axum::middleware::map_response(add_coop_coep_headers))
             .layer(axum::middleware::from_fn(auth_middleware))
         .with_state(state);
 
@@ -1861,6 +1880,126 @@ async fn api_suite_vault_secrets(
         .unwrap_or_else(|e| Err(format!("Join error: {e}")));
     match res {
         Ok(rep) => Json(serde_json::to_value(rep).unwrap_or_default()),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+// ==================== TAB 13: SANDBOXOS (UNKERNEL WASM LINUX) ====================
+
+async fn add_coop_coep_headers(mut resp: axum::response::Response) -> axum::response::Response {
+    let h = resp.headers_mut();
+    if !h.contains_key("Cross-Origin-Opener-Policy") {
+        h.insert("Cross-Origin-Opener-Policy", axum::http::HeaderValue::from_static("same-origin"));
+    }
+    if !h.contains_key("Cross-Origin-Embedder-Policy") {
+        h.insert("Cross-Origin-Embedder-Policy", axum::http::HeaderValue::from_static("require-corp"));
+    }
+    resp
+}
+
+async fn api_sandbox_status(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(serde_json::to_value(st.sandbox.status()).unwrap_or_default())
+}
+
+async fn api_sandbox_index(
+    State(st): State<Arc<SharedState>>,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Response {
+    let range = headers.get(axum::http::header::RANGE).and_then(|v| v.to_str().ok());
+    st.sandbox.serve("index.html", range)
+}
+
+async fn api_sandbox_asset(
+    State(st): State<Arc<SharedState>>,
+    axum::extract::Path(path): axum::extract::Path<String>,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Response {
+    let range = headers.get(axum::http::header::RANGE).and_then(|v| v.to_str().ok());
+    st.sandbox.serve(&path, range)
+}
+
+async fn api_sandbox_root_asset(
+    State(st): State<Arc<SharedState>>,
+    axum::extract::Path(path): axum::extract::Path<String>,
+    headers: axum::http::HeaderMap,
+) -> axum::response::Response {
+    let range = headers.get(axum::http::header::RANGE).and_then(|v| v.to_str().ok());
+    st.sandbox.serve(&format!("assets/{path}"), range)
+}
+
+#[derive(Deserialize)]
+struct SandboxModeReq { mode: String }
+
+async fn api_sandbox_wisp(
+    ws: axum::extract::ws::WebSocketUpgrade,
+    State(st): State<Arc<SharedState>>,
+) -> axum::response::Response {
+    let eng = st.sandbox.clone();
+    ws.on_upgrade(move |socket| eng.handle_wisp_socket(socket))
+}
+
+async fn api_sandbox_telemetry(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.sandbox.telemetry_snapshot())
+}
+
+async fn api_sandbox_mode(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SandboxModeReq>,
+) -> Json<serde_json::Value> {
+    let mode = st.sandbox.set_mode(&r.mode);
+    Json(serde_json::json!({ "ok": true, "mode": mode }))
+}
+
+async fn api_sandbox_telemetry_clear(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    st.sandbox.clear_telemetry();
+    Json(serde_json::json!({ "ok": true }))
+}
+
+#[derive(Deserialize, Default)]
+struct SandboxAnalyzeReq {
+    #[serde(default)]
+    llm_url: String,
+}
+
+async fn api_sandbox_analyze(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SandboxAnalyzeReq>,
+) -> Json<serde_json::Value> {
+    let url = if r.llm_url.trim().is_empty() { None } else { Some(r.llm_url.as_str()) };
+    match st.sandbox.analyze_telemetry(url).await {
+        Ok(verdict) => Json(serde_json::json!({ "ok": true, "verdict": verdict })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+// ==================== HYBRID HARDENED BROWSER (ZERO-JS TOR + AI TRIAGE) ====================
+
+#[derive(Deserialize)]
+struct BrowserViewQuery {
+    url: String,
+    #[serde(default = "default_tor_route")]
+    route: String,
+}
+fn default_tor_route() -> String { "tor".into() }
+
+async fn api_browser_view(
+    State(st): State<Arc<SharedState>>,
+    axum::extract::Query(q): axum::extract::Query<BrowserViewQuery>,
+) -> axum::response::Response {
+    st.browser.fetch_view(&q.url, &q.route).await
+}
+
+async fn api_browser_meta(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.browser.meta_snapshot())
+}
+
+async fn api_browser_triage(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SandboxAnalyzeReq>,
+) -> Json<serde_json::Value> {
+    let url = if r.llm_url.trim().is_empty() { None } else { Some(r.llm_url.as_str()) };
+    match st.browser.ai_triage(url).await {
+        Ok(verdict) => Json(serde_json::json!({ "ok": true, "verdict": verdict })),
         Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
     }
 }

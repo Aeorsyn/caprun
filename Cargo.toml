@@ -25,5 +25,5 @@ wgpu = "23"
 aya = "0.13"
 axum = { version = "0.8", features = ["ws"] }
 caprun-common = { path = "caprun-common" }
-reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+reqwest = { version = "0.12", default-features = false, features = ["socks", "json", "rustls-tls"] }
 tokio = { version = "1", features = ["full"] }

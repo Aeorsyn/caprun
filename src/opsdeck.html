@@ -87,6 +87,25 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
 .ss-pane.active{display:block}
 .ss-card{background:#0b1222;border:1px solid #1e3a5f;border-radius:8px;padding:14px;margin-bottom:12px}
 .ss-pre{background:#020617;border:1px solid #1e293b;border-radius:6px;padding:10px;font-size:11px;white-space:pre-wrap;word-break:break-word;max-height:360px;overflow:auto;color:#cbd5e1}
+
+#sandboxOverlay{display:none;position:fixed;inset:0;z-index:10004;background:#050811;color:#e2e8f0;font-family:monospace;flex-direction:column}
+#sandboxOverlay.open{display:flex}
+.sb-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#0b1222;border-bottom:1px solid #3b0764;flex-wrap:wrap}
+.sb-ctrl{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.sb-ctrl select,.sb-ctrl input{background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-family:monospace;font-size:11px}
+#sbStage{flex:1;position:relative;background:#020617;display:flex;flex-direction:row;overflow:hidden}
+#sbTapDrawer{width:340px;max-width:45vw;background:#070d1a;border-left:1px solid #1e3a5f;display:flex;flex-direction:column;font-size:11px}
+#sbTapDrawer.hidden{display:none}
+#sbFrame{flex:1;width:100%;height:100%;border:none;background:#000;display:none}
+#sbNotice{padding:20px;max-width:760px;margin:24px auto;background:#0b1222;border:1px solid #3b0764;border-radius:8px;font-size:12px;line-height:1.5}
+
+#capBrowserDock{display:none;flex-direction:column;margin-top:10px;border:1px solid #0ea5e9;border-radius:8px;background:#050811;overflow:hidden;min-height:460px;height:56vh;box-shadow:0 0 24px rgba(14,165,233,.15)}
+#capBrowserDock.open{display:flex}
+.cb-bar{display:flex;align-items:center;gap:6px;padding:7px 10px;background:#0b1222;border-bottom:1px solid #1e3a5f;flex-wrap:wrap;font-family:monospace;font-size:11px}
+.cb-bar input,.cb-bar select{background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-family:monospace;font-size:11px}
+.cb-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;background:#070d1a;border-bottom:1px solid #1e293b;font-family:monospace;font-size:10px;color:#94a3b8;flex-wrap:wrap}
+#cbTriageBox{display:none;padding:8px 10px;background:#110b22;border-bottom:1px solid #581c87;color:#e9d5ff;font-family:monospace;font-size:11px;white-space:pre-wrap;max-height:190px;overflow:auto}
+#capBrowserFrame{flex:1;width:100%;height:100%;border:none;background:#0b1222}
 </style></head><body>
 
 <div id=leftCol>
@@ -148,6 +167,7 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
     <button data-t="sw" style="border-color:#a855f7;color:#e9d5ff">10. Spiderweb + iptraf</button>
   <button id="tab11AppForgeBtn" style="border-color:#38bdf8;color:#7dd3fc" onclick="toggleMegaFloppy(true)" title="On-Demand Micro-App Synthesizer (Email, Dialer/SMS, LAN Drop, LAN Voice, Custom LLM Apps)">11. AppForge</button>
   <button id="tab12SuiteBtn" style="border-color:#10b981;color:#6ee7b7" onclick="toggleSiliconSuite(true)" title="Tab 12 SiliconSuite: CleanRoom Metadata/PII Scrubber, NetTruth ISP Auditor, PixelSieve Dedup, and VaultAudit">12. SiliconSuite</button>
+  <button id="tab13SandboxBtn" style="border-color:#a855f7;color:#d8b4fe" onclick="toggleSandboxOS(true)" title="Tab 13 SandboxOS: Instant in-browser Linux 7.x Wasm Desktop (unkernel) served directly by caprun">13. SandboxOS</button>
   </div>
 
   <div id=t_kern class="tab on">
@@ -2918,6 +2938,294 @@ async function vaScanSecrets(){
       }
     });
   }
+})();
+</script>
+
+
+
+<div id="sandboxOverlay">
+  <div class="sb-bar">
+    <b style="color:#c084fc;font-size:13px">TAB 13 // SANDBOXOS — WASM LINUX DESKTOP</b>
+    <div class="sb-ctrl">
+      <select id="sbDistro" title="Linux distribution image">
+        <option value="alpine" selected>Alpine 3.24</option>
+        <option value="debian">Debian 13</option>
+      </select>
+      <select id="sbMem" title="Guest RAM allocation">
+        <option value="auto" selected>RAM: Guest Settings</option>
+        <option value="512">512 MB RAM</option>
+        <option value="1024">1024 MB RAM</option>
+        <option value="2048">2048 MB RAM</option>
+      </select>
+      <select id="sbCpus" title="Guest vCPU count">
+        <option value="1">1 vCPU</option>
+        <option value="auto" selected>CPU: Guest Settings</option>
+        <option value="2">2 vCPUs</option>
+        <option value="4">4 vCPUs</option>
+        <option value="8">8 vCPUs</option>
+      </select>
+      <input id="sbWisp" style="width:200px" title="Defaults to caprun native /wisp/ proxy; clear for ?net=0">
+      <select id="sbNetMode" onchange="sbSetMode(this.value)" title="Live Wisp policy: LIVE forwards traffic, SINKHOLE logs & drops all sockets, AIR-GAP blocks Wisp">
+        <option value="live" selected>Wisp: LIVE</option>
+        <option value="tor">Wisp: TOR (SOCKS5)</option>
+        <option value="sinkhole">Wisp: SINKHOLE</option>
+        <option value="airgap">Wisp: AIR-GAP</option>
+      </select>
+      <button onclick="sbToggleTap()" style="border-color:#38bdf8;color:#7dd3fc" title="Show/hide live Wisp socket telemetry tap">Spiderweb Tap</button>
+      <button class="act" style="border-color:#a855f7;background:#581c87" onclick="sbBoot(true)">Boot / Reboot</button>
+      <button onclick="toggleSandboxOS(false)">Back to OpsDeck</button>
+    </div>
+  </div>
+  <div id="sbStage">
+    <div id="sbNotice" style="display:none"></div>
+    <iframe id="sbFrame" allow="cross-origin-isolated"></iframe>
+    <div id="sbTapDrawer">
+      <div style="padding:8px 10px;background:#0b1222;border-bottom:1px solid #1e3a5f;display:flex;justify-content:space-between;align-items:center">
+        <b style="color:#38bdf8">WISP / SPIDERWEB TAP</b>
+        <div style="display:flex;gap:4px"><button style="padding:2px 7px;font-size:10px;border-color:#a855f7;color:#d8b4fe" onclick="sbAnalyzeTap()" title="Send captured Wisp flows to local Vulkan llama-server (:8080) for a threat verdict">AI Verdict</button><button style="padding:2px 7px;font-size:10px" onclick="sbClearTap()">Clear</button></div>
+      </div>
+      <div id="sbTapMeta" style="padding:6px 10px;color:#94a3b8;border-bottom:1px solid #1e293b">Mode: LIVE | Active: 0</div>
+      <div id="sbVerdictBox" style="display:none;padding:8px 10px;background:#110b22;border-bottom:1px solid #581c87;color:#e9d5ff;white-space:pre-wrap;max-height:220px;overflow:auto"></div>
+      <div id="sbTapLog" style="flex:1;overflow:auto;padding:8px;white-space:pre-wrap;word-break:break-word;color:#cbd5e1">Waiting for guest sockets...</div>
+    </div>
+  </div>
+</div>
+
+<script>
+let sbBooted = false;
+
+async function toggleSandboxOS(open){
+  sandboxOverlay.classList.toggle('open', !!open);
+  if(open && !sbBooted) await sbBoot(false);
+}
+
+async function sbBoot(force){
+  const r = await fetch('/api/sandbox/status');
+  const st = await r.json();
+  if(!st.ready){
+    sbFrame.style.display = 'none';
+    sbNotice.style.display = 'block';
+    sbNotice.innerHTML = `<b style="color:#f472b6">Unkernel Web Desktop Bundle Not Staged Yet</b><br><br>` +
+      `Expected static build at: <code>${st.dir}/index.html</code><br>` +
+      `Cross-Origin Isolated (SharedArrayBuffer): <b>${window.crossOriginIsolated ? 'YES' : 'NO — use http://localhost:8095'}</b><br><br>` +
+      `Run the Step 4 build command in your terminal to populate <code>${st.dir}</code>, then click <b>Boot / Reboot</b>.`;
+    return;
+  }
+  const params = new URLSearchParams();
+  params.set('distro', sbDistro.value);
+  if(sbMem.value && sbMem.value !== 'auto') params.set('mem', sbMem.value);
+  if(sbCpus.value && sbCpus.value !== 'auto') params.set('cpus', sbCpus.value);
+  const wisp = (sbWisp.value || '').trim();
+  if(wisp) params.set('wisp', wisp); else params.set('net', '0');
+  if(force) params.set('_t', Date.now().toString());
+  sbNotice.style.display = 'none';
+  sbFrame.style.display = 'block';
+  sbFrame.src = '/sandbox/?' + params.toString();
+  sbBooted = true;
+}
+</script>
+
+
+
+<script>
+(function initSandboxWispTap(){
+  const wsProto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+  const defaultWisp = wsProto + location.host + '/wisp/';
+  const wispEl = document.getElementById('sbWisp');
+  if(wispEl && !wispEl.value) wispEl.value = defaultWisp;
+
+  window.sbToggleTap = function(){
+    document.getElementById('sbTapDrawer').classList.toggle('hidden');
+  };
+
+  window.sbSetMode = async function(mode){
+    const r = await fetch('/api/sandbox/mode', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ mode })
+    });
+    const d = await r.json();
+    if(d.ok) sbPollTap();
+  };
+
+  window.sbClearTap = async function(){
+    await fetch('/api/sandbox/telemetry/clear', { method:'POST' });
+    sbPollTap();
+  };
+
+  async function sbPollTap(){
+    const ov = document.getElementById('sandboxOverlay');
+    if(!ov || !ov.classList.contains('open')) return;
+    try{
+      const r = await fetch('/api/sandbox/telemetry');
+      const d = await r.json();
+      if(!d.ok) return;
+      const sel = document.getElementById('sbNetMode');
+      if(sel && sel.value !== d.mode) sel.value = d.mode;
+      const meta = document.getElementById('sbTapMeta');
+      const color = d.mode === 'live' ? '#34d399' : (d.mode === 'tor' ? '#c084fc' : (d.mode === 'sinkhole' ? '#fbbf24' : '#f87171'));
+      if(meta) meta.innerHTML = `Mode: <b style="color:${color}">${d.mode.toUpperCase()}</b> | Active Streams: <b>${d.active_streams}</b>`;
+      const log = document.getElementById('sbTapLog');
+      if(log){
+        const ev = (d.events || []).slice().reverse();
+        log.textContent = ev.length ? ev.map(e =>
+          `[${new Date(e.ts*1000).toLocaleTimeString()}] ${e.action} ${e.proto} ${e.dest}:${e.port} (#${e.stream_id}) — ${e.note}`
+        ).join('\n') : 'No guest network activity yet. Try curl or apk inside SandboxOS.';
+      }
+    }catch(e){}
+  }
+
+  setInterval(sbPollTap, 1500);
+})();
+</script>
+
+
+
+<script>
+window.sbAnalyzeTap = async function(){
+  const box = document.getElementById('sbVerdictBox');
+  if(!box) return;
+  box.style.display = 'block';
+  box.textContent = 'Analyzing SandboxOS Wisp flows on local Vulkan llama-server (:8080)...';
+  try{
+    const r = await fetch('/api/sandbox/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    const d = await r.json();
+    box.textContent = d.ok ? ('[AI FORENSIC VERDICT]\n' + d.verdict) : ('Error: ' + (d.error || 'LLM failed'));
+  }catch(e){
+    box.textContent = 'Request error: ' + e.message;
+  }
+};
+</script>
+
+
+
+<div id="capBrowserDock">
+  <div class="cb-bar">
+    <b style="color:#38bdf8;letter-spacing:.05em">CAPRUN // ZERO-JS BROWSER</b>
+    <select id="cbRoute" title="Transport route: Tor (:9150) resolves DNS remotely with zero leaks">
+      <option value="tor" selected>TOR (:9150)</option>
+      <option value="direct">DIRECT</option>
+    </select>
+    <input id="cbUrl" value="https://check.torproject.org" placeholder="https://... or http://...onion" style="flex:1;min-width:180px" onkeydown="if(event.key==='Enter')cbGo()">
+    <button class="act" style="border-color:#0ea5e9;background:#0c4a6e" onclick="cbGo()">Go</button>
+    <button style="border-color:#a855f7;color:#d8b4fe" onclick="cbTriage()" title="Run offline AI security & OSINT triage on the loaded page via llama-server (:8080)">AI Triage</button>
+    <button style="border-color:#f59e0b;color:#fde68a" onclick="cbEscalateSandbox()" title="Hand this URL to Tab 13 SandboxOS under Wisp: TOR for full JS rendering">Escalate → SandboxOS</button>
+    <button onclick="cbClose()" title="Hide docked browser">×</button>
+  </div>
+  <div class="cb-meta" id="cbMeta">
+    <span>Shield: <b style="color:#34d399">ZERO-JS • NO-WEBRTC • NO-COOKIES</b></span>
+    <span id="cbStats">Ready — enter a URL and click Go</span>
+  </div>
+  <div id="cbTriageBox"></div>
+  <iframe id="capBrowserFrame" sandbox="allow-forms" referrerpolicy="no-referrer" onload="cbSyncMeta()"></iframe>
+</div>
+
+<script>
+(function initCaprunHybridBrowser(){
+  function mountInCenterPane(){
+    const dock = document.getElementById('capBrowserDock');
+    const t13Btn = document.getElementById('tab13SandboxBtn');
+    if(!dock || !t13Btn) return;
+    // Climb from the tab bar button to the center column container
+    let p = t13Btn.parentElement;
+    while(p && p.parentElement && p.parentElement.tagName !== 'BODY'){
+      if(p.offsetWidth > 420 && p.offsetHeight > 300) break;
+      p = p.parentElement;
+    }
+    if(p && dock.parentElement !== p){
+      p.appendChild(dock);
+    }
+  }
+
+  window.cbOpen = function(initialUrl){
+    mountInCenterPane();
+    const dock = document.getElementById('capBrowserDock');
+    dock.classList.add('open');
+    dock.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    if(initialUrl){
+      document.getElementById('cbUrl').value = initialUrl;
+      cbGo();
+    } else if(!document.getElementById('capBrowserFrame').src){
+      cbGo();
+    }
+  };
+
+  window.cbClose = function(){
+    document.getElementById('capBrowserDock').classList.remove('open');
+  };
+
+  window.cbGo = function(){
+    const url = (document.getElementById('cbUrl').value || '').trim();
+    const route = document.getElementById('cbRoute').value || 'tor';
+    if(!url) return;
+    document.getElementById('cbStats').textContent = `Fetching via ${route.toUpperCase()}...`;
+    document.getElementById('cbTriageBox').style.display = 'none';
+    document.getElementById('capBrowserFrame').src =
+      '/api/browser/view?route=' + encodeURIComponent(route) + '&url=' + encodeURIComponent(url);
+  };
+
+  window.cbSyncMeta = async function(){
+    try{
+      const r = await fetch('/api/browser/meta');
+      const d = await r.json();
+      if(!d.ok || !d.page) return;
+      const p = d.page;
+      document.getElementById('cbUrl').value = p.final_url || p.url;
+      document.getElementById('cbStats').innerHTML =
+        `HTTP <b>${p.status}</b> | Route: <b style="color:${p.route==='tor'?'#c084fc':'#38bdf8'}">${p.route.toUpperCase()}</b> | ` +
+        `Scripts Stripped: <b style="color:#fbbf24">${p.scripts_stripped}</b> | Trackers Blocked: <b style="color:#f43f5e">${p.trackers_stripped}</b>`;
+    }catch(e){}
+  };
+
+  window.cbTriage = async function(){
+    const box = document.getElementById('cbTriageBox');
+    box.style.display = 'block';
+    box.textContent = 'Running offline AI Page Triage on local Vulkan llama-server (:8080)...';
+    try{
+      const r = await fetch('/api/browser/triage', {
+        method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({})
+      });
+      const d = await r.json();
+      box.textContent = d.ok ? ('[AI PAGE TRIAGE]\n' + d.verdict) : ('Error: ' + (d.error || 'Triage failed'));
+    }catch(e){
+      box.textContent = 'Request error: ' + e.message;
+    }
+  };
+
+  window.cbEscalateSandbox = async function(){
+    const url = (document.getElementById('cbUrl').value || '').trim();
+    // Lock Tab 13 Wisp proxy to TOR mode before opening SandboxOS
+    try{
+      await fetch('/api/sandbox/mode', {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ mode: 'tor' })
+      });
+    }catch(e){}
+    if(url && navigator.clipboard){
+      try{ await navigator.clipboard.writeText(url); }catch(e){}
+    }
+    if(typeof toggleSandboxOS === 'function'){
+      await toggleSandboxOS(true);
+    }
+    const meta = document.getElementById('sbTapMeta');
+    if(meta && url){
+      meta.innerHTML = `Escalated under <b style="color:#c084fc">TOR</b> — URL copied: <code>${url}</code>`;
+    }
+  };
+
+  // Rewire the existing "Launch Hardened Browser" button in Onion Router to open this docked browser
+  window.addEventListener('DOMContentLoaded', () => {
+    mountInCenterPane();
+    for(const btn of document.querySelectorAll('button')){
+      if((btn.textContent || '').includes('Launch Hardened Browser')){
+        btn.onclick = (ev) => { ev.preventDefault(); cbOpen(); };
+        btn.title = 'Opens caprun Hybrid Zero-JS Hardened Browser in the center OpsDeck pane over Tor :9150 (with AI Triage & SandboxOS escalation)';
+      }
+    }
+  });
 })();
 </script>
 

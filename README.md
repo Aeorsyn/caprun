@@ -91,3 +91,33 @@ SSLKEYLOGFILE=/tmp/sslkeys.log nohup ./target/release/caprun opsdeck --iface wlo
 | **Onion & Radar** | `GET /api/onion/status`, `GET /api/onion/service/status`, `GET /api/onion/radar` |
 | **Sentinel Shield** | `GET /api/sentinel/agents`, `POST /api/sentinel/acr`, `GET /api/sentinel/dns/status`, `POST /api/sentinel/dns/clear` |
 | **SiliconSuite (Tab 12)** | `POST /api/suite/cleanroom/scrub`, `POST /api/suite/cleanroom/pii`, `POST /api/suite/nettruth/run`, `GET /api/suite/nettruth/history`, `POST /api/suite/pixelsieve/scan`, `POST /api/suite/pixelsieve/trash`, `POST /api/suite/vault/password`, `POST /api/suite/vault/secrets` |
+
+<!-- CAPRUN_SANDBOXOS_START -->
+## Tab 13: SandboxOS & Hybrid Hardened Browser (Beyond Zero-Install Wasm Distros)
+
+Generic zero-install WebAssembly Linux pages (`unkernel` demos and similar browser-VM projects popping up across the web) are isolated toys: they rely on external mirrors, route traffic blindly through public Wisp relays, lack host visibility, and sit disconnected from any real security stack.
+
+**`caprun` rethinks the entire model.** Inside the same single-binary Rust OpsDeck (`~40 MB`), **SandboxOS** turns a sub-second (`~882 ms`) WebAssembly Linux 7.x desktop into a **host-accelerated, Tor-capable, AI-assisted detonation OS** wired directly into `caprun`'s eBPF/XDP, Spiderweb, Onion Router, and local Vulkan AI stack.
+
+### Why `caprun` SandboxOS Beats Generic Browser Wasm Distros
+
+| Capability | Generic Wasm Linux / Vanilla `unkernel` | `caprun` SandboxOS + Hybrid Browser |
+|---|---|---|
+| **Network Transport** | Blind public Wisp relay or fully offline | **Native Rust Wisp v1 Turbo Proxy (`/wisp/`)** with 64 KB TCP buffers, 256-packet flow window, and zero external daemons |
+| **Anonymity & Tor** | None (relies on host IP or external VPN) | **Rethought Tor Relay Integration (`Wisp: TOR`)**: dials every guest TCP stream through `socks5h://127.0.0.1:9150` (`:9050` fallback) with remote DNS resolution and hard UDP blocking (`TOR-BLOCK`) — instant browser Whonix without VirtualBox |
+| **Live Telemetry & Kill Switch** | Zero visibility into guest sockets | **Spiderweb Telemetry Tap**: live stream inspector with mid-session switching between **LIVE**, **TOR**, **SINKHOLE** (logs & drops every connection without touching the host network), and **AIR-GAP** |
+| **Host Silicon & Local AI** | Trapped in Wasm RAM/CPU limits | **Silicon Bridge (`caprun.local` / `10.255.255.1`)**: routes `:8080` straight to host Vulkan `llama-server` and `:80`/`:8095` to `caprun` APIs — even while external traffic is sinkholed or Tor-routed |
+| **Malware / Script Forensics** | Manual log hunting | **1-Click AI Forensic Verdict**: feeds captured Wisp socket flows straight to local `llama-server` (`:8080`) for an offline risk, C2, and exfil report, then nukes the Wasm guest in `<1s` |
+| **Web Recon & `.onion` Browsing** | Spawns a local Chrome/Firefox binary (exposes host fingerprint) | **Docked Hybrid Zero-JS Browser (`src/browser.rs`)**: pure Rust viewer over Tor `:9150` inside OpsDeck that strips `<script>`, trackers, WebRTC, cookies, and UTM params, with **AI Page Triage** and **1-Click Escalate → SandboxOS** under `Wisp: TOR` for heavy-JS targets |
+| **Performance & Scaling** | Fixed low defaults, software rendering | Unlocks **4–8 vCPUs / 2 GB RAM**, native `COOP`/`COEP` + HTTP `Range` streaming, and WebGPU/Vulkan host passthrough (`vk-host`) |
+
+### New Modules & Endpoints
+
+* **`src/sandbox.rs` — SandboxOS Engine**
+  * `GET /sandbox/`, `GET /sandbox/*`, `GET /assets/*` — Serves the static Wasm Linux bundle with `COOP: same-origin`, `COEP: require-corp`, `Accept-Ranges: bytes`, and zero-fork `CAPRUN // SANDBOXOS` HUD injection.
+  * `GET /wisp/` — Native Rust Wisp v1 WebSocket-to-TCP/UDP multiplexer (`LIVE`, `TOR`, `SINKHOLE`, `AIR-GAP`, plus `caprun.local` / `10.255.255.1` Silicon Bridge).
+  * `GET /api/sandbox/status`, `GET /api/sandbox/telemetry`, `POST /api/sandbox/mode`, `POST /api/sandbox/telemetry/clear`, `POST /api/sandbox/analyze` — Live Spiderweb Tap controls and offline Vulkan LLM forensic verdicts.
+* **`src/browser.rs` — Hybrid Hardened Browser**
+  * `GET /api/browser/view?route=tor&url=...` — Zero-JS Rust transport over `socks5h://127.0.0.1:9150` with HTML/CSS URL rewriting, inline event stripping, tracker domain blocking, and strict CSP (`script-src 'none'`).
+  * `GET /api/browser/meta`, `POST /api/browser/triage` — Live stripped-script/tracker counters and offline AI Page Triage via `llama-server` (`:8080`), docked directly into OpsDeck's center pane behind **Launch Hardened Browser**.
+<!-- CAPRUN_SANDBOXOS_END -->

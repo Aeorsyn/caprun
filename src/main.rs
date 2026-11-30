@@ -14,6 +14,8 @@ mod mirage;
 mod sentinel;
 mod forge;
 mod silicon_suite;
+mod sandbox;
+mod browser;
 
 use anyhow::{bail, Context, Result};
 use blake3::Hasher;
