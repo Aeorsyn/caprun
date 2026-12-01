@@ -121,3 +121,25 @@ Generic zero-install WebAssembly Linux pages (`unkernel` demos and similar brows
   * `GET /api/browser/view?route=tor&url=...` — Zero-JS Rust transport over `socks5h://127.0.0.1:9150` with HTML/CSS URL rewriting, inline event stripping, tracker domain blocking, and strict CSP (`script-src 'none'`).
   * `GET /api/browser/meta`, `POST /api/browser/triage` — Live stripped-script/tracker counters and offline AI Page Triage via `llama-server` (`:8080`), docked directly into OpsDeck's center pane behind **Launch Hardened Browser**.
 <!-- CAPRUN_SANDBOXOS_END -->
+
+<!-- CAPRUN_ENTERPRISE_START -->
+## Enterprise 6-Pillar Security Architecture (Single-Binary Rust)
+
+Beyond its 13-tab OpsDeck, eBPF/XDP packet engine, Tab 13 **SandboxOS**, and docked **Hybrid Zero-JS Browser**, `caprun` compiles a full 6-pillar enterprise defense stack directly into the same portable Rust binary—zero external databases, brokers, or VM hypervisors required.
+
+| Pillar | Module | Enterprise Capability | Key Endpoints / CLI |
+|---|---|---|---|
+| **1. Zero-Trust HTTPS + Local CA** | `src/tls_ca.rs` | Dual-stack native `rustls` HTTPS (`:8443`) alongside HTTP (`:8095`) with an auto-generated ECDSA P-256 Root CA and dynamic LAN-IP SAN leaf certs—unlocking `wss://` Wisp and zero-flag `SharedArrayBuffer` on LAN devices | `GET /api/https/status`, `GET /api/https/ca.crt` |
+| **2. Persistent Vault & PCAP Index** | `src/store.rs` | Bundled SQLite WAL telemetry vault (`~/.local/share/caprun/vault/telemetry.db`) with **SHA-256 hash-chained** chain-of-custody records, rolling 500 MB PCAP archive indexing, and 1-click signed forensic case bundles | `GET /api/vault/stats`, `/search`, `/verify`, `/pcaps`, `/export`, `POST /api/vault/record` |
+| **3. JA4 + Beaconing + YARA Engine** | `src/detect.rs` | Spec-compliant FoxIO **JA4 TLS ClientHello** fingerprinting on encrypted streams, periodic **C2 Beaconing** (`CV%` jitter) detection, and a pure-Rust **YARA-syntax** scanner (10 built-in rules + live `.yar` hot-reload) wired into Wisp and the Hybrid Browser | `GET /api/detect/summary`, `POST /api/detect/scan`, `/rules`, `/clear` |
+| **4. RBAC & Scoped API Tokens** | `src/rbac.rs` | Three-tier role enforcement (`ADMIN`, `ANALYST`, `AUDITOR`), SHA-256 hashed scoped tokens, non-disruptive `AUDIT` vs. `ENFORCE` modes, `chmod 600` bootstrap admin key, and Vault-attributed access decisions | `GET /api/rbac/whoami`, `/status`, `POST /api/rbac/mode`, `/tokens`, `/revoke` |
+| **5. Autonomous SOAR & STIX 2.1** | `src/soar.rs` | Declarative playbooks (`SINKHOLE_SANDBOX`, `AIRGAP_SANDBOX`, `BLOCK_IOC`, `WEBHOOK`, `LOG_INCIDENT`) plus 1-click **Abuse.ch Feodo**, **URLhaus**, and **STIX 2.1 JSON** threat intel sync enforced live across Wisp, Hybrid Browser, and Fleet | `GET /api/soar/summary`, `POST /api/soar/sync`, `/ioc/add`, `/playbook/toggle`, `/playbook/add`, `/webhook`, `/test` |
+| **6. Distributed Fleet Mode** | `src/fleet.rs` | Same binary runs headless as `caprun agent` on remote Linux hosts, streaming `/proc` vitals and established TCP flows over HTTPS/HTTP with RBAC auth, Master SOAR IOC enforcement, and remote `PING` / `SNAPSHOT` / `SCAN_FILE` (Master YARA) task dispatch | `caprun agent --master <URL> [--token <TOK>] [--insecure]`, `GET /api/fleet/summary`, `POST /api/fleet/heartbeat`, `/ingest`, `/task`, `/result`, `/remove` |
+
+### Quickstart: Headless Fleet Sensor (`caprun agent`)
+
+```bash
+# Deploy the exact same binary on any remote Linux host or mobile Linux environment:
+./caprun agent --master https://<OPSDECK_LAN_IP>:8443 --insecure   --token "$(cat ~/.local/share/caprun/rbac/bootstrap-admin.token)"   --name $(hostname)
+```
+<!-- CAPRUN_ENTERPRISE_END -->

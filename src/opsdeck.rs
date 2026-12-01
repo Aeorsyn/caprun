@@ -57,6 +57,12 @@ struct SharedState {
     pub suite: crate::silicon_suite::SiliconSuite,
     pub sandbox: crate::sandbox::SandboxEngine,
     pub browser: crate::browser::BrowserEngine,
+    pub https_ca: Option<crate::tls_ca::TlsBundle>,
+    pub store: crate::store::TelemetryStore,
+    pub detect: crate::detect::DetectEngine,
+    pub rbac: crate::rbac::RbacEngine,
+    pub soar: crate::soar::SoarEngine,
+    pub fleet: crate::fleet::FleetEngine,
 }
 
 fn push_event(st: &SharedState, line: String, x: u32, y: u32, amp: f32) {
@@ -139,6 +145,16 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         let spiderweb = Arc::new(Mutex::new(Spiderweb::new()));
         let http = reqwest::Client::builder().timeout(Duration::from_secs(60)).build().unwrap_or_default();
 
+        let vault_store = crate::store::TelemetryStore::open_default();
+        let soar_engine = crate::soar::SoarEngine::open_default(vault_store.clone());
+        let detect_engine = crate::detect::DetectEngine::new(vault_store.clone()).with_soar(soar_engine.clone());
+        let rbac_engine = crate::rbac::RbacEngine::open_default(vault_store.clone());
+        let sandbox_engine = crate::sandbox::SandboxEngine::new()
+            .with_store(vault_store.clone())
+            .with_detect(detect_engine.clone())
+            .with_soar(soar_engine.clone());
+        soar_engine.attach_sandbox(sandbox_engine.clone());
+        let fleet_engine = crate::fleet::FleetEngine::open_default(vault_store.clone(), soar_engine.clone(), detect_engine.clone());
         let state = Arc::new(SharedState {
             cortex: Mutex::new(cortex),
             stims: Mutex::new(Vec::new()),
@@ -160,8 +176,14 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         sentinel: crate::sentinel::SentinelEngine::new(),
         forge: crate::forge::ForgeEngine::new(),
         suite: crate::silicon_suite::SiliconSuite::new(),
-        sandbox: crate::sandbox::SandboxEngine::new(),
-        browser: crate::browser::BrowserEngine::new(),
+        sandbox: sandbox_engine,
+        browser: crate::browser::BrowserEngine::new().with_store(vault_store.clone()).with_detect(detect_engine.clone()).with_soar(soar_engine.clone()),
+        https_ca: crate::tls_ca::TlsBundle::load_or_generate(8443).ok(),
+            store: vault_store,
+            detect: detect_engine,
+            rbac: rbac_engine,
+            soar: soar_engine,
+            fleet: fleet_engine,
 });
 
         // 1. Live AF_PACKET wire sniffer -> feeds BOTH Cortex 1 (STDP) and Cortex 2 (Chronovisor) + Spiderweb
@@ -309,6 +331,37 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/api/browser/view", get(api_browser_view))
         .route("/api/browser/meta", get(api_browser_meta))
         .route("/api/browser/triage", post(api_browser_triage))
+        .route("/api/https/status", get(api_https_ca_status))
+        .route("/api/https/ca.crt", get(api_https_ca_crt))
+        .route("/api/vault/stats", get(api_vault_stats))
+        .route("/api/vault/search", get(api_vault_search))
+        .route("/api/vault/verify", get(api_vault_verify))
+        .route("/api/vault/pcaps", get(api_vault_pcaps))
+        .route("/api/vault/record", post(api_vault_record))
+        .route("/api/vault/export", get(api_vault_export))
+        .route("/api/detect/summary", get(api_detect_summary))
+        .route("/api/detect/scan", post(api_detect_scan))
+        .route("/api/detect/rules", post(api_detect_add_rule))
+        .route("/api/detect/clear", post(api_detect_clear))
+        .route("/api/rbac/whoami", get(api_rbac_whoami))
+        .route("/api/rbac/status", get(api_rbac_status))
+        .route("/api/rbac/mode", post(api_rbac_mode))
+        .route("/api/rbac/tokens", post(api_rbac_mint))
+        .route("/api/rbac/revoke", post(api_rbac_revoke))
+        .route("/api/soar/summary", get(api_soar_summary))
+        .route("/api/soar/sync", post(api_soar_sync))
+        .route("/api/soar/ioc/add", post(api_soar_ioc_add))
+        .route("/api/soar/ioc/remove", post(api_soar_ioc_remove))
+        .route("/api/soar/playbook/toggle", post(api_soar_pb_toggle))
+        .route("/api/soar/playbook/add", post(api_soar_pb_add))
+        .route("/api/soar/webhook", post(api_soar_webhook))
+        .route("/api/soar/test", post(api_soar_test))
+        .route("/api/fleet/summary", get(api_fleet_summary))
+        .route("/api/fleet/heartbeat", post(api_fleet_heartbeat))
+        .route("/api/fleet/ingest", post(api_fleet_ingest))
+        .route("/api/fleet/task", post(api_fleet_task))
+        .route("/api/fleet/result", post(api_fleet_result))
+        .route("/api/fleet/remove", post(api_fleet_remove))
         .route("/wisp", get(api_sandbox_wisp))
         .route("/wisp/", get(api_sandbox_wisp))
         .route("/sandbox", get(api_sandbox_index))
@@ -317,10 +370,26 @@ pub fn run_opsdeck(iface: String, port: u16, llm_url: String) -> Result<()> {
         .route("/sandbox/{*path}", get(api_sandbox_asset))
         .layer(axum::middleware::map_response(add_coop_coep_headers))
             .layer(axum::middleware::from_fn(auth_middleware))
-        .with_state(state);
+        .with_state(state.clone())
+        .layer(axum::middleware::from_fn_with_state(state.clone(), rbac_middleware));
 
         println!("caprun 10-tab OpsDeck ({xdp_mode} | wire_sniffer={sniffer_ok}) -> http://localhost:{port}");
         let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}")).await?;
+        if let Some(tls_bundle) = state.https_ca.clone() {
+            let https_app = app.clone();
+            tokio::spawn(async move {
+                match tls_bundle.rustls_config().await {
+                    Ok(cfg) => {
+                        let addr: std::net::SocketAddr = format!("0.0.0.0:{}", tls_bundle.https_port).parse().unwrap();
+                        eprintln!("[caprun] Native rustls HTTPS listening on https://{}:{} (CA: /api/https/ca.crt)", tls_bundle.lan_ip, tls_bundle.https_port);
+                        if let Err(e) = axum_server::bind_rustls(addr, cfg).serve(https_app.into_make_service()).await {
+                            eprintln!("[caprun] HTTPS listener error: {e}");
+                        }
+                    }
+                    Err(e) => eprintln!("[caprun] Failed to init rustls config: {e}"),
+                }
+            });
+        }
         axum::serve(listener, app).await?;
         Ok(())
     });
@@ -2002,4 +2071,513 @@ async fn api_browser_triage(
         Ok(verdict) => Json(serde_json::json!({ "ok": true, "verdict": verdict })),
         Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
     }
+}
+
+// ==================== PILLAR 1: NATIVE RUSTLS HTTPS + LOCAL CA ====================
+
+async fn api_https_ca_status(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    match &st.https_ca {
+        Some(b) => Json(serde_json::json!({
+            "ok": true,
+            "enabled": true,
+            "https_port": b.https_port,
+            "lan_ip": b.lan_ip,
+            "https_url": format!("https://{}:{}", b.lan_ip, b.https_port),
+            "ca_url": "/api/https/ca.crt",
+            "cert_dir": b.cert_dir.to_string_lossy(),
+        })),
+        None => Json(serde_json::json!({ "ok": true, "enabled": false })),
+    }
+}
+
+async fn api_https_ca_crt(State(st): State<Arc<SharedState>>) -> axum::response::Response {
+    let Some(b) = &st.https_ca else {
+        return axum::response::Response::builder()
+            .status(axum::http::StatusCode::NOT_FOUND)
+            .body(axum::body::Body::from("Local CA not initialized"))
+            .unwrap();
+    };
+    axum::response::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "application/x-x509-ca-cert")
+        .header(axum::http::header::CONTENT_DISPOSITION, "attachment; filename=\"caprun-root-ca.crt\"")
+        .body(axum::body::Body::from(b.ca_pem.clone()))
+        .unwrap()
+}
+
+// ==================== PILLAR 2: PERSISTENT SQLITE WAL VAULT & PCAP INDEX ====================
+
+#[derive(Deserialize, Default)]
+struct VaultSearchQuery {
+    #[serde(default)]
+    q: String,
+    #[serde(default)]
+    source: String,
+    #[serde(default)]
+    action: String,
+    #[serde(default)]
+    limit: Option<usize>,
+}
+
+#[derive(Deserialize)]
+struct VaultRecordReq {
+    #[serde(default = "default_analyst")]
+    source: String,
+    #[serde(default = "default_info")]
+    severity: String,
+    #[serde(default = "default_note_proto")]
+    proto: String,
+    #[serde(default)]
+    src: String,
+    #[serde(default)]
+    dest: String,
+    #[serde(default)]
+    port: u16,
+    #[serde(default = "default_note_action")]
+    action: String,
+    detail: String,
+}
+fn default_analyst() -> String { "ANALYST".into() }
+fn default_info() -> String { "INFO".into() }
+fn default_note_proto() -> String { "NOTE".into() }
+fn default_note_action() -> String { "LOG".into() }
+
+async fn api_vault_stats(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.store.stats())
+}
+
+async fn api_vault_search(
+    State(st): State<Arc<SharedState>>,
+    axum::extract::Query(q): axum::extract::Query<VaultSearchQuery>,
+) -> Json<serde_json::Value> {
+    let events = st.store.search(&q.q, &q.source, &q.action, q.limit.unwrap_or(120));
+    Json(serde_json::json!({ "ok": true, "count": events.len(), "events": events }))
+}
+
+async fn api_vault_verify(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.store.verify_chain())
+}
+
+async fn api_vault_pcaps(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    let pcaps = st.store.scan_pcaps();
+    Json(serde_json::json!({ "ok": true, "count": pcaps.len(), "pcaps": pcaps }))
+}
+
+async fn api_vault_record(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<VaultRecordReq>,
+) -> Json<serde_json::Value> {
+    st.store.record(&r.source, &r.severity, &r.proto, &r.src, &r.dest, r.port, &r.action, &r.detail);
+    Json(serde_json::json!({ "ok": true }))
+}
+
+async fn api_vault_export(
+    State(st): State<Arc<SharedState>>,
+    axum::extract::Query(q): axum::extract::Query<VaultSearchQuery>,
+) -> axum::response::Response {
+    let bundle = st.store.export_case_bundle(&q.q, &q.source, &q.action);
+    let body = serde_json::to_string_pretty(&bundle).unwrap_or_else(|_| "{}".into());
+    axum::response::Response::builder()
+        .status(axum::http::StatusCode::OK)
+        .header(axum::http::header::CONTENT_TYPE, "application/json; charset=utf-8")
+        .header(
+            axum::http::header::CONTENT_DISPOSITION,
+            "attachment; filename=\"caprun-forensic-case.json\"",
+        )
+        .body(axum::body::Body::from(body))
+        .unwrap()
+}
+
+// ==================== PILLAR 3: JA4 FINGERPRINTING + BEACONING + YARA ENGINE ====================
+
+#[derive(Deserialize, Default)]
+struct DetectScanReq {
+    #[serde(default)]
+    target: String,
+    #[serde(default)]
+    text: String,
+    #[serde(default)]
+    file_path: String,
+}
+
+#[derive(Deserialize)]
+struct DetectRuleReq {
+    rule: String,
+}
+
+async fn api_detect_summary(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.detect.summary())
+}
+
+async fn api_detect_scan(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<DetectScanReq>,
+) -> Json<serde_json::Value> {
+    let (label, bytes) = if !r.file_path.trim().is_empty() {
+        let p = r.file_path.trim();
+        match std::fs::read(p) {
+            Ok(b) => (p.to_string(), b),
+            Err(e) => return Json(serde_json::json!({ "ok": false, "error": format!("Cannot read {p}: {e}") })),
+        }
+    } else {
+        let lbl = if r.target.trim().is_empty() { "manual-input".to_string() } else { r.target.trim().to_string() };
+        (lbl, r.text.into_bytes())
+    };
+    let hits = st.detect.scan_bytes("MANUAL", &label, &bytes);
+    Json(serde_json::json!({
+        "ok": true,
+        "target": label,
+        "bytes_scanned": bytes.len(),
+        "hit_count": hits.len(),
+        "hits": hits,
+    }))
+}
+
+async fn api_detect_add_rule(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<DetectRuleReq>,
+) -> Json<serde_json::Value> {
+    match st.detect.add_custom_rule(&r.rule) {
+        Ok(total) => Json(serde_json::json!({ "ok": true, "rule_count": total })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_detect_clear(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    st.detect.clear_alerts();
+    Json(serde_json::json!({ "ok": true }))
+}
+
+// ==================== PILLAR 4: RBAC + SCOPED TOKENS + AUDIT ATTRIBUTION ====================
+
+async fn rbac_middleware(
+    State(st): State<Arc<SharedState>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> axum::response::Response {
+    let method = req.method().as_str().to_string();
+    let path = req.uri().path().to_string();
+
+    let Some(req_rank) = crate::rbac::required_role_rank(&method, &path) else {
+        return next.run(req).await;
+    };
+
+    let raw_tok = crate::rbac::extract_token_from_headers(req.headers());
+    let ident = st.rbac.authenticate(raw_tok.as_deref());
+    let enforced = st.rbac.is_enforced();
+
+    if ident.authenticated && ident.rank >= req_rank {
+        st.rbac.record_decision(&ident, &method, &path, "ALLOW", "authorized");
+        return next.run(req).await;
+    }
+
+    if !enforced {
+        // Soft-enforce AUDIT mode: log attribution without breaking existing workflows
+        let note = format!("audit-mode pass (requires {})", crate::rbac::rank_name(req_rank));
+        st.rbac.record_decision(&ident, &method, &path, "AUDIT-PASS", &note);
+        return next.run(req).await;
+    }
+
+    let (status, decision, reason) = if !ident.authenticated {
+        (
+            axum::http::StatusCode::UNAUTHORIZED,
+            "DENY-401",
+            format!("Missing or invalid token (requires {})", crate::rbac::rank_name(req_rank)),
+        )
+    } else {
+        (
+            axum::http::StatusCode::FORBIDDEN,
+            "DENY-403",
+            format!(
+                "Role {} insufficient (requires {})",
+                ident.role,
+                crate::rbac::rank_name(req_rank)
+            ),
+        )
+    };
+
+    st.rbac.record_decision(&ident, &method, &path, decision, &reason);
+    let body = serde_json::json!({
+        "ok": false,
+        "error": reason,
+        "required_role": crate::rbac::rank_name(req_rank),
+        "your_role": ident.role,
+    })
+    .to_string();
+
+    axum::response::Response::builder()
+        .status(status)
+        .header(axum::http::header::CONTENT_TYPE, "application/json")
+        .body(axum::body::Body::from(body))
+        .unwrap()
+}
+
+#[derive(Deserialize)]
+struct RbacModeReq {
+    enforce: bool,
+}
+
+#[derive(Deserialize)]
+struct RbacMintReq {
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    operator: String,
+    #[serde(default = "default_analyst_role")]
+    role: String,
+    #[serde(default)]
+    ttl_hours: u64,
+}
+fn default_analyst_role() -> String { "ANALYST".into() }
+
+#[derive(Deserialize)]
+struct RbacRevokeReq {
+    id: String,
+}
+
+async fn api_rbac_whoami(
+    State(st): State<Arc<SharedState>>,
+    headers: axum::http::HeaderMap,
+) -> Json<serde_json::Value> {
+    let tok = crate::rbac::extract_token_from_headers(&headers);
+    let ident = st.rbac.authenticate(tok.as_deref());
+    Json(serde_json::json!({
+        "ok": true,
+        "enforce": st.rbac.is_enforced(),
+        "mode": if st.rbac.is_enforced() { "ENFORCE" } else { "AUDIT" },
+        "identity": ident,
+    }))
+}
+
+async fn api_rbac_status(
+    State(st): State<Arc<SharedState>>,
+    headers: axum::http::HeaderMap,
+) -> Json<serde_json::Value> {
+    let tok = crate::rbac::extract_token_from_headers(&headers);
+    let ident = st.rbac.authenticate(tok.as_deref());
+    Json(st.rbac.status_snapshot(&ident))
+}
+
+async fn api_rbac_mode(
+    State(st): State<Arc<SharedState>>,
+    headers: axum::http::HeaderMap,
+    Json(r): Json<RbacModeReq>,
+) -> Json<serde_json::Value> {
+    let tok = crate::rbac::extract_token_from_headers(&headers);
+    let ident = st.rbac.authenticate(tok.as_deref());
+    match st.rbac.set_enforce(r.enforce, &ident.operator) {
+        Ok(enforced) => Json(serde_json::json!({
+            "ok": true,
+            "enforce": enforced,
+            "mode": if enforced { "ENFORCE" } else { "AUDIT" }
+        })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_rbac_mint(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<RbacMintReq>,
+) -> Json<serde_json::Value> {
+    match st.rbac.mint_token(&r.label, &r.operator, &r.role, r.ttl_hours) {
+        Ok((raw_token, rec)) => Json(serde_json::json!({
+            "ok": true,
+            "token": raw_token,
+            "record": {
+                "id": rec.id,
+                "label": rec.label,
+                "operator": rec.operator,
+                "role": rec.role,
+                "prefix": rec.prefix,
+                "expires_ts": rec.expires_ts,
+            }
+        })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_rbac_revoke(
+    State(st): State<Arc<SharedState>>,
+    headers: axum::http::HeaderMap,
+    Json(r): Json<RbacRevokeReq>,
+) -> Json<serde_json::Value> {
+    let tok = crate::rbac::extract_token_from_headers(&headers);
+    let ident = st.rbac.authenticate(tok.as_deref());
+    match st.rbac.revoke_token(&r.id, &ident.operator) {
+        Ok(_) => Json(serde_json::json!({ "ok": true })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+// ==================== PILLAR 5: SOAR PLAYBOOKS + STIX 2.1 / IOC FEED SYNC ====================
+
+#[derive(Deserialize, Default)]
+struct SoarSyncReq {
+    #[serde(default)]
+    preset: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    stix_or_text: String,
+}
+
+#[derive(Deserialize)]
+struct SoarIocReq {
+    indicator: String,
+    #[serde(default)]
+    feed: String,
+}
+
+#[derive(Deserialize)]
+struct SoarPbToggleReq {
+    id: String,
+    enabled: bool,
+}
+
+#[derive(Deserialize)]
+struct SoarPbAddReq {
+    name: String,
+    trigger_kind: String,
+    min_severity: String,
+    action: String,
+}
+
+#[derive(Deserialize)]
+struct SoarWebhookReq {
+    url: String,
+}
+
+async fn api_soar_summary(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.soar.summary())
+}
+
+async fn api_soar_sync(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SoarSyncReq>,
+) -> Json<serde_json::Value> {
+    match st.soar.sync_feed(&r.preset, &r.url, &r.stix_or_text).await {
+        Ok((feed, added, total)) => Json(serde_json::json!({
+            "ok": true, "feed": feed, "added": added, "total": total
+        })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_soar_ioc_add(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SoarIocReq>,
+) -> Json<serde_json::Value> {
+    match st.soar.add_ioc(&r.indicator, &r.feed) {
+        Ok(entry) => Json(serde_json::json!({ "ok": true, "entry": entry })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_soar_ioc_remove(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SoarIocReq>,
+) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "ok": st.soar.remove_ioc(&r.indicator) }))
+}
+
+async fn api_soar_pb_toggle(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SoarPbToggleReq>,
+) -> Json<serde_json::Value> {
+    match st.soar.toggle_playbook(&r.id, r.enabled) {
+        Ok(enabled) => Json(serde_json::json!({ "ok": true, "enabled": enabled })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_soar_pb_add(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SoarPbAddReq>,
+) -> Json<serde_json::Value> {
+    match st.soar.add_playbook(&r.name, &r.trigger_kind, &r.min_severity, &r.action) {
+        Ok(pb) => Json(serde_json::json!({ "ok": true, "playbook": pb })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_soar_webhook(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<SoarWebhookReq>,
+) -> Json<serde_json::Value> {
+    match st.soar.set_webhook(&r.url) {
+        Ok(u) => Json(serde_json::json!({ "ok": true, "webhook_url": u })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_soar_test(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    st.soar.evaluate_alert(
+        "YARA",
+        "CRITICAL",
+        "SOAR-DRILL",
+        "drill.c2.local",
+        "Simulated_Critical_Drill",
+        "Operator-triggered SOAR containment drill",
+    );
+    Json(serde_json::json!({ "ok": true, "message": "Executed simulated CRITICAL YARA playbook drill." }))
+}
+
+// ==================== PILLAR 6: DISTRIBUTED FLEET CONTROL PLANE ====================
+
+#[derive(Deserialize)]
+struct FleetTaskReq {
+    node_id: String,
+    command: String,
+    #[serde(default)]
+    arg: String,
+}
+
+#[derive(Deserialize)]
+struct FleetRemoveReq {
+    node_id: String,
+}
+
+async fn api_fleet_summary(State(st): State<Arc<SharedState>>) -> Json<serde_json::Value> {
+    Json(st.fleet.summary())
+}
+
+async fn api_fleet_heartbeat(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<crate::fleet::HeartbeatReq>,
+) -> Json<serde_json::Value> {
+    let tasks = st.fleet.handle_heartbeat(r);
+    Json(serde_json::json!({ "ok": true, "tasks": tasks }))
+}
+
+async fn api_fleet_ingest(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<crate::fleet::IngestReq>,
+) -> Json<serde_json::Value> {
+    let (count, ioc_hits) = st.fleet.handle_ingest(r);
+    Json(serde_json::json!({ "ok": true, "ingested": count, "ioc_hits": ioc_hits }))
+}
+
+async fn api_fleet_task(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<FleetTaskReq>,
+) -> Json<serde_json::Value> {
+    match st.fleet.queue_task(&r.node_id, &r.command, &r.arg) {
+        Ok(task) => Json(serde_json::json!({ "ok": true, "task": task })),
+        Err(e) => Json(serde_json::json!({ "ok": false, "error": e })),
+    }
+}
+
+async fn api_fleet_result(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<crate::fleet::TaskResultReq>,
+) -> Json<serde_json::Value> {
+    st.fleet.handle_task_result(r);
+    Json(serde_json::json!({ "ok": true }))
+}
+
+async fn api_fleet_remove(
+    State(st): State<Arc<SharedState>>,
+    Json(r): Json<FleetRemoveReq>,
+) -> Json<serde_json::Value> {
+    Json(serde_json::json!({ "ok": st.fleet.remove_node(&r.node_id) }))
 }

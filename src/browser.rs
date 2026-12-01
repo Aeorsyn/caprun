@@ -47,11 +47,29 @@ pub struct PageSnapshot {
 pub struct BrowserEngine {
     last_page: Arc<RwLock<Option<PageSnapshot>>>,
     history: Arc<RwLock<Vec<String>>>,
+    store: Option<crate::store::TelemetryStore>,
+    detect: Option<crate::detect::DetectEngine>,
+    soar: Option<crate::soar::SoarEngine>,
 }
 
 impl BrowserEngine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_store(mut self, store: crate::store::TelemetryStore) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    pub fn with_detect(mut self, detect: crate::detect::DetectEngine) -> Self {
+        self.detect = Some(detect);
+        self
+    }
+
+    pub fn with_soar(mut self, soar: crate::soar::SoarEngine) -> Self {
+        self.soar = Some(soar);
+        self
     }
 
     pub fn meta_snapshot(&self) -> serde_json::Value {
@@ -121,6 +139,15 @@ impl BrowserEngine {
             if is_tracker_host(host) {
                 return empty_blocked_asset();
             }
+            if let Some(ref sr) = self.soar {
+                if let Some(ioc_hit) = sr.check_and_block(host, "BROWSER") {
+                    return html_error(
+                        StatusCode::FORBIDDEN,
+                        &format!("Blocked by caprun SOAR Threat Intel: {ioc_hit}"),
+                        parsed.as_str(),
+                    );
+                }
+            }
         }
 
         let resp = if use_tor {
@@ -182,6 +209,9 @@ impl BrowserEngine {
             return html_error(StatusCode::BAD_GATEWAY, "Failed reading upstream body", final_url.as_str());
         };
 
+        if let Some(ref det) = self.detect {
+            let _ = det.scan_bytes("BROWSER", final_url.as_str(), &bytes);
+        }
         let ct_low = content_type.to_ascii_lowercase();
         let route_str = if use_tor { "tor" } else { "direct" };
 
@@ -203,6 +233,18 @@ impl BrowserEngine {
                 ts: now_s(),
             };
             *self.last_page.write().unwrap() = Some(snap);
+            if let Some(ref st) = self.store {
+                st.record(
+                    "BROWSER",
+                    "INFO",
+                    "HTTP",
+                    "opsdeck",
+                    final_url.as_str(),
+                    status,
+                    &route_str.to_ascii_uppercase(),
+                    &format!("scripts_stripped={} trackers_blocked={}", scripts_stripped, trackers_stripped + stripped_params),
+                );
+            }
             let mut hist = self.history.write().unwrap();
             if hist.last().map(|s| s.as_str()) != Some(final_url.as_str()) {
                 hist.push(final_url.to_string());

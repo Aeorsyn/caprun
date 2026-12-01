@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
+
+axum-server = { version = "0.8", features = ["tls-rustls"] }
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring", "pem"] }
+
 qrcode = { version = "0.14", default-features = false, features = ["svg"] }
 sha2 = "0.10"
 hkdf = "0.12"

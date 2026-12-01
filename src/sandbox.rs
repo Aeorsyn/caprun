@@ -31,6 +31,9 @@ pub struct SandboxEngine {
     wisp_mode: Arc<RwLock<String>>, // "live" | "tor" | "sinkhole" | "airgap"
     events: Arc<RwLock<Vec<WispEvent>>>,
     active_streams: Arc<AtomicUsize>,
+    store: Option<crate::store::TelemetryStore>,
+    detect: Option<crate::detect::DetectEngine>,
+    soar: Option<crate::soar::SoarEngine>,
 }
 
 impl Default for SandboxEngine {
@@ -55,7 +58,25 @@ impl SandboxEngine {
             wisp_mode: Arc::new(RwLock::new("live".into())),
             events: Arc::new(RwLock::new(Vec::new())),
             active_streams: Arc::new(AtomicUsize::new(0)),
+            store: None,
+            detect: None,
+            soar: None,
         }
+    }
+
+    pub fn with_store(mut self, store: crate::store::TelemetryStore) -> Self {
+        self.store = Some(store);
+        self
+    }
+
+    pub fn with_detect(mut self, detect: crate::detect::DetectEngine) -> Self {
+        self.detect = Some(detect);
+        self
+    }
+
+    pub fn with_soar(mut self, soar: crate::soar::SoarEngine) -> Self {
+        self.soar = Some(soar);
+        self
     }
 
     pub fn get_mode(&self) -> String {
@@ -87,6 +108,13 @@ impl SandboxEngine {
             action: action.to_string(),
             note: note.to_string(),
         });
+        if let Some(ref st) = self.store {
+            let sev = match action {
+                "SINKHOLE" | "AIRGAP" | "TOR-BLOCK" | "ERR" => "WARN",
+                _ => "INFO",
+            };
+            st.record("WISP", sev, proto, "sandbox-guest", dest, port, action, note);
+        }
     }
 
     pub fn telemetry_snapshot(&self) -> serde_json::Value {
@@ -223,6 +251,7 @@ impl SandboxEngine {
 
         let (out_tx, mut out_rx) = mpsc::channel::<Vec<u8>>(1024);
         let mut streams: HashMap<u32, (mpsc::Sender<Vec<u8>>, u32)> = HashMap::new();
+        let mut stream_meta: HashMap<u32, (String, u16, bool)> = HashMap::new();
 
         loop {
             tokio::select! {
@@ -281,6 +310,14 @@ impl SandboxEngine {
                                         continue;
                                     }
 
+                                    if let Some(ref sr) = self.soar {
+                                        if let Some(ioc_hit) = sr.check_and_block(&host, "WISP") {
+                                            self.record_event(sid, proto, &host, port, "SOAR-BLOCK", &ioc_hit);
+                                            let _ = out_tx.try_send(make_close_pkt(sid, 0x43));
+                                            continue;
+                                        }
+                                    }
+
                                     if mode == "sinkhole" {
                                         self.record_event(sid, proto, &host, port, "SINKHOLE", "Captured & dropped by caprun");
                                         let _ = out_tx.try_send(make_close_pkt(sid, 0x43));
@@ -296,6 +333,10 @@ impl SandboxEngine {
 
                                     let (in_tx, in_rx) = mpsc::channel::<Vec<u8>>(256);
                                     streams.insert(sid, (in_tx, 0));
+                                    stream_meta.insert(sid, (host.clone(), port, false));
+                                    if let Some(ref det) = self.detect {
+                                        det.record_flow_beacon(&host, port);
+                                    }
                                     let tag = if use_tor { "TOR" } else { "ALLOW" };
                                     let note = if use_tor { "Dialing via Tor SOCKS5" } else { "Direct host socket" };
                                     self.record_event(sid, proto, &host, port, tag, note);
@@ -314,6 +355,15 @@ impl SandboxEngine {
                                 }
                                 0x02 => {
                                     // DATA
+                                    if let Some((h, p, inspected)) = stream_meta.get_mut(&sid) {
+                                        if !*inspected {
+                                            *inspected = true;
+                                            if let Some(ref det) = self.detect {
+                                                let _ = det.inspect_client_hello(h, *p, payload);
+                                                let _ = det.scan_bytes("WISP", h, payload);
+                                            }
+                                        }
+                                    }
                                     if let Some((tx, count)) = streams.get_mut(&sid) {
                                         if tx.try_send(payload.to_vec()).is_ok() {
                                             *count += 1;
@@ -326,6 +376,7 @@ impl SandboxEngine {
                                 }
                                 0x04 => {
                                     // CLOSE
+                                    stream_meta.remove(&sid);
                                     if streams.remove(&sid).is_some() {
                                         self.record_event(sid, "WISP", "-", 0, "CLOSE", "Closed by guest");
                                     }

@@ -106,6 +106,51 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
 .cb-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 10px;background:#070d1a;border-bottom:1px solid #1e293b;font-family:monospace;font-size:10px;color:#94a3b8;flex-wrap:wrap}
 #cbTriageBox{display:none;padding:8px 10px;background:#110b22;border-bottom:1px solid #581c87;color:#e9d5ff;font-family:monospace;font-size:11px;white-space:pre-wrap;max-height:190px;overflow:auto}
 #capBrowserFrame{flex:1;width:100%;height:100%;border:none;background:#0b1222}
+
+#capVaultModal{display:none;position:fixed;inset:4vh 4vw;z-index:99990;background:#050811;border:1px solid #f59e0b;border-radius:10px;flex-direction:column;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.85);font-family:monospace;font-size:11px;color:#e2e8f0}
+#capVaultModal.open{display:flex}
+.vt-bar{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#0b1222;border-bottom:1px solid #334155;flex-wrap:wrap}
+.vt-bar input,.vt-bar select{background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-family:monospace;font-size:11px}
+.vt-meta{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#070d1a;border-bottom:1px solid #1e293b;color:#94a3b8;flex-wrap:wrap;gap:8px}
+#vtBody{flex:1;overflow:auto;padding:10px 12px}
+.vt-row{display:grid;grid-template-columns:76px 70px 66px 72px 1fr 110px;gap:8px;padding:5px 6px;border-bottom:1px solid #0f172a;align-items:center}
+.vt-row:hover{background:#0b1222}
+
+#capDetectModal{display:none;position:fixed;inset:4vh 4vw;z-index:99991;background:#050811;border:1px solid #f43f5e;border-radius:10px;flex-direction:column;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.85);font-family:monospace;font-size:11px;color:#e2e8f0}
+#capDetectModal.open{display:flex}
+.dt-bar{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#0b1222;border-bottom:1px solid #334155;flex-wrap:wrap}
+.dt-meta{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#070d1a;border-bottom:1px solid #1e293b;color:#94a3b8;flex-wrap:wrap;gap:8px}
+#dtBody{flex:1;overflow:auto;padding:10px 12px}
+.dt-card{padding:7px 9px;border-bottom:1px solid #0f172a;display:flex;flex-direction:column;gap:3px}
+.dt-card:hover{background:#0b1222}
+
+#capRbacModal{display:none;position:fixed;inset:4vh 4vw;z-index:99992;background:#050811;border:1px solid #22d3ee;border-radius:10px;flex-direction:column;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.85);font-family:monospace;font-size:11px;color:#e2e8f0}
+#capRbacModal.open{display:flex}
+.rb-bar{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#0b1222;border-bottom:1px solid #334155;flex-wrap:wrap}
+.rb-meta{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#070d1a;border-bottom:1px solid #1e293b;color:#94a3b8;flex-wrap:wrap;gap:8px}
+#rbBody{flex:1;overflow:auto;padding:12px}
+.rb-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.rb-box{border:1px solid #1e293b;border-radius:6px;padding:10px;background:#070d1a}
+.rb-box input,.rb-box select{background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-family:monospace;font-size:11px}
+.rb-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #0f172a}
+
+#capSoarModal{display:none;position:fixed;inset:4vh 4vw;z-index:99993;background:#050811;border:1px solid #a855f7;border-radius:10px;flex-direction:column;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.85);font-family:monospace;font-size:11px;color:#e2e8f0}
+#capSoarModal.open{display:flex}
+.sr-bar{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#0b1222;border-bottom:1px solid #334155;flex-wrap:wrap}
+.sr-meta{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#070d1a;border-bottom:1px solid #1e293b;color:#94a3b8;flex-wrap:wrap;gap:8px}
+#srBody{flex:1;overflow:auto;padding:12px}
+.sr-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.sr-box{border:1px solid #1e293b;border-radius:6px;padding:10px;background:#070d1a}
+.sr-box input,.sr-box select,.sr-box textarea{background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:4px;padding:4px 7px;font-family:monospace;font-size:11px}
+.sr-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 4px;border-bottom:1px solid #0f172a}
+
+#capFleetModal{display:none;position:fixed;inset:4vh 4vw;z-index:99994;background:#050811;border:1px solid #38bdf8;border-radius:10px;flex-direction:column;overflow:hidden;box-shadow:0 0 40px rgba(0,0,0,.85);font-family:monospace;font-size:11px;color:#e2e8f0}
+#capFleetModal.open{display:flex}
+.fl-bar{display:flex;align-items:center;gap:6px;padding:9px 12px;background:#0b1222;border-bottom:1px solid #334155;flex-wrap:wrap}
+.fl-meta{display:flex;justify-content:space-between;align-items:center;padding:6px 12px;background:#070d1a;border-bottom:1px solid #1e293b;color:#94a3b8;flex-wrap:wrap;gap:8px}
+#flBody{flex:1;overflow:auto;padding:12px}
+.fl-card{border:1px solid #1e293b;border-radius:6px;padding:10px;background:#070d1a;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.fl-row{padding:6px 4px;border-bottom:1px solid #0f172a}
 </style></head><body>
 
 <div id=leftCol>
@@ -168,6 +213,13 @@ h3{margin:0 0 6px;color:#38bdf8;font-size:12px}
   <button id="tab11AppForgeBtn" style="border-color:#38bdf8;color:#7dd3fc" onclick="toggleMegaFloppy(true)" title="On-Demand Micro-App Synthesizer (Email, Dialer/SMS, LAN Drop, LAN Voice, Custom LLM Apps)">11. AppForge</button>
   <button id="tab12SuiteBtn" style="border-color:#10b981;color:#6ee7b7" onclick="toggleSiliconSuite(true)" title="Tab 12 SiliconSuite: CleanRoom Metadata/PII Scrubber, NetTruth ISP Auditor, PixelSieve Dedup, and VaultAudit">12. SiliconSuite</button>
   <button id="tab13SandboxBtn" style="border-color:#a855f7;color:#d8b4fe" onclick="toggleSandboxOS(true)" title="Tab 13 SandboxOS: Instant in-browser Linux 7.x Wasm Desktop (unkernel) served directly by caprun">13. SandboxOS</button>
+  <button id="capTlsBtn" style="border-color:#10b981;color:#6ee7b7" onclick="capSwitchHttps()" title="Switch to native rustls HTTPS (:8443) for zero-flag SandboxOS & wss:// Wisp on LAN">HTTPS :8443</button>
+  <a href="/api/https/ca.crt" download="caprun-root-ca.crt" style="display:inline-flex;align-items:center;padding:4px 8px;border:1px solid #334155;border-radius:4px;color:#94a3b8;text-decoration:none;font-size:11px;font-family:monospace" title="Download caprun Local Root CA certificate to trust HTTPS :8443 on phones & laptops">CA.crt</a>
+  <button id="capVaultBtn" style="border-color:#f59e0b;color:#fcd34d" onclick="vaultOpen()" title="Open Persistent SQLite Telemetry Vault, Chain-of-Custody Verifier & Rolling PCAP Index">Vault</button>
+  <button id="capDetectBtn" style="border-color:#f43f5e;color:#fda4af" onclick="detOpen()" title="Open JA4 TLS Fingerprinting, C2 Beaconing & YARA Rule Engine">Detect</button>
+  <button id="capRbacBtn" style="border-color:#22d3ee;color:#67e8f9" onclick="rbacOpen()" title="Role-Based Access Control (ADMIN / ANALYST / AUDITOR), Scoped API Tokens & Audit Attribution">RBAC</button>
+  <button id="capSoarBtn" style="border-color:#a855f7;color:#e9d5ff" onclick="soarOpen()" title="Autonomous SOAR Playbooks & Live STIX 2.1 / Abuse.ch Threat Feed Sync">SOAR</button>
+  <button id="capFleetBtn" style="border-color:#38bdf8;color:#7dd3fc" onclick="fleetOpen()" title="Distributed Fleet Mode: Remote caprun agent Sensors, Cross-Host Telemetry & Task Dispatch">Fleet</button>
   </div>
 
   <div id=t_kern class="tab on">
@@ -3226,6 +3278,878 @@ window.sbAnalyzeTap = async function(){
       }
     }
   });
+})();
+</script>
+
+
+
+<script>
+(function initCaprunTlsBadge(){
+  const btn = document.getElementById('capTlsBtn');
+  if(!btn) return;
+  if(location.protocol === 'https:'){
+    btn.textContent = 'TLS LOCKED';
+    btn.style.background = '#064e3b';
+    btn.title = 'Connected over native rustls HTTPS with Cross-Origin Isolation';
+  }
+  window.capSwitchHttps = async function(){
+    if(location.protocol === 'https:') return;
+    try{
+      const r = await fetch('/api/https/status');
+      const d = await r.json();
+      const port = (d && d.https_port) ? d.https_port : 8443;
+      location.href = 'https://' + location.hostname + ':' + port + location.pathname;
+    }catch(e){
+      location.href = 'https://' + location.hostname + ':8443' + location.pathname;
+    }
+  };
+})();
+</script>
+
+
+
+<div id="capVaultModal">
+  <div class="vt-bar">
+    <b style="color:#fbbf24;letter-spacing:.05em">CAPRUN // PERSISTENT TELEMETRY VAULT (SQLITE WAL)</b>
+    <input id="vtQuery" placeholder="Search domain, IP, port, detail..." style="flex:1;min-width:170px" onkeydown="if(event.key==='Enter')vaultSearch()">
+    <select id="vtSource" onchange="vaultSearch()">
+      <option value="ALL">Source: ALL</option>
+      <option value="WISP">WISP (SandboxOS)</option>
+      <option value="BROWSER">BROWSER (Zero-JS)</option>
+      <option value="OPSDECK">OPSDECK</option>
+      <option value="ANALYST">ANALYST</option>
+    </select>
+    <select id="vtAction" onchange="vaultSearch()">
+      <option value="ALL">Action: ALL</option>
+      <option value="ALLOW">ALLOW</option>
+      <option value="TOR">TOR</option>
+      <option value="SINKHOLE">SINKHOLE</option>
+      <option value="SILICON">SILICON</option>
+      <option value="AIRGAP">AIRGAP</option>
+      <option value="TOR-BLOCK">TOR-BLOCK</option>
+    </select>
+    <button class="act" style="border-color:#f59e0b;background:#451a03" onclick="vaultSearch()">Hunt</button>
+    <button style="border-color:#10b981;color:#6ee7b7" onclick="vaultVerify()" title="Verify SHA-256 hash chain integrity">Verify Chain</button>
+    <button style="border-color:#38bdf8;color:#7dd3fc" onclick="vaultPcaps()" title="View rolling PCAP archive with SHA-256 hashes">PCAPs</button>
+    <button style="border-color:#a855f7;color:#d8b4fe" onclick="vaultExport()" title="Download signed forensic case bundle JSON">Export Case</button>
+    <button onclick="vaultClose()">×</button>
+  </div>
+  <div class="vt-meta">
+    <span id="vtStats">Loading vault stats...</span>
+    <span id="vtChain">Chain: idle</span>
+  </div>
+  <div id="vtBody"></div>
+</div>
+
+<script>
+(function initCaprunVault(){
+  window.vaultOpen = function(){
+    document.getElementById('capVaultModal').classList.add('open');
+    vaultStats();
+    vaultSearch();
+  };
+  window.vaultClose = function(){
+    document.getElementById('capVaultModal').classList.remove('open');
+  };
+  window.vaultStats = async function(){
+    try{
+      const r = await fetch('/api/vault/stats');
+      const d = await r.json();
+      if(d.ok){
+        document.getElementById('vtStats').innerHTML =
+          `Events: <b style="color:#fbbf24">${d.total_events}</b> | DB: <b>${d.db_mb} MB</b> | Indexed PCAPs: <b style="color:#38bdf8">${d.pcap_count}</b> (${d.pcap_mb} MB)`;
+      }
+    }catch(e){}
+  };
+  window.vaultSearch = async function(){
+    const q = document.getElementById('vtQuery').value || '';
+    const source = document.getElementById('vtSource').value || 'ALL';
+    const action = document.getElementById('vtAction').value || 'ALL';
+    const r = await fetch(`/api/vault/search?q=${encodeURIComponent(q)}&source=${encodeURIComponent(source)}&action=${encodeURIComponent(action)}&limit=150`);
+    const d = await r.json();
+    const body = document.getElementById('vtBody');
+    if(!d.ok || !d.events || !d.events.length){
+      body.innerHTML = '<div style="color:#64748b;padding:12px">No persisted events match this filter yet.</div>';
+      return;
+    }
+    body.innerHTML = d.events.map(e => {
+      const t = new Date(e.ts * 1000).toLocaleTimeString();
+      const ac = (e.action === 'SINKHOLE' || e.action === 'AIRGAP' || e.action === 'TOR-BLOCK') ? '#f87171' : (e.action === 'TOR' ? '#c084fc' : '#34d399');
+      return `<div class="vt-row">
+        <span style="color:#64748b">${t}</span>
+        <span style="color:#38bdf8">${e.source}</span>
+        <b style="color:${ac}">${e.action}</b>
+        <span style="color:#94a3b8">${e.proto}:${e.port}</span>
+        <span style="word-break:break-all"><b style="color:#e2e8f0">${e.dest}</b> <span style="color:#94a3b8">— ${e.detail}</span></span>
+        <span style="color:#475569;font-size:10px" title="SHA-256 chain hash">${(e.hash||'').slice(0,12)}…</span>
+      </div>`;
+    }).join('');
+  };
+  window.vaultVerify = async function(){
+    const el = document.getElementById('vtChain');
+    el.textContent = 'Verifying SHA-256 chain...';
+    const r = await fetch('/api/vault/verify');
+    const d = await r.json();
+    if(d.verified){
+      el.innerHTML = `Chain: <b style="color:#34d399">VERIFIED (${d.checked} records)</b>`;
+    } else {
+      el.innerHTML = `Chain: <b style="color:#f43f5e">TAMPER DETECTED at #${d.broken_at_id}</b>`;
+    }
+  };
+  window.vaultPcaps = async function(){
+    const r = await fetch('/api/vault/pcaps');
+    const d = await r.json();
+    const body = document.getElementById('vtBody');
+    if(!d.ok || !d.pcaps || !d.pcaps.length){
+      body.innerHTML = '<div style="color:#64748b;padding:12px">No .pcap / .pcapng files found in ~/.local/share/caprun/pcaps or /tmp yet.</div>';
+      return;
+    }
+    body.innerHTML = d.pcaps.map(p =>
+      `<div style="padding:7px 8px;border-bottom:1px solid #0f172a">
+        <b style="color:#38bdf8">${p.filename}</b> — ${(p.bytes/1024).toFixed(1)} KB
+        <div style="color:#64748b;font-size:10px">${p.path} | SHA-256: ${p.sha256}</div>
+      </div>`
+    ).join('');
+  };
+  window.vaultExport = function(){
+    const q = document.getElementById('vtQuery').value || '';
+    const source = document.getElementById('vtSource').value || 'ALL';
+    const action = document.getElementById('vtAction').value || 'ALL';
+    location.href = `/api/vault/export?q=${encodeURIComponent(q)}&source=${encodeURIComponent(source)}&action=${encodeURIComponent(action)}`;
+  };
+})();
+</script>
+
+
+
+<div id="capDetectModal">
+  <div class="dt-bar">
+    <b style="color:#fb7185;letter-spacing:.05em">CAPRUN // JA4 + BEACON + YARA ENGINE</b>
+    <button onclick="detTab('alerts')" style="border-color:#f43f5e;color:#fda4af">Alerts</button>
+    <button onclick="detTab('ja4')" style="border-color:#38bdf8;color:#7dd3fc">JA4 TLS</button>
+    <button onclick="detTab('beacons')" style="border-color:#f59e0b;color:#fde68a">Beacons</button>
+    <button onclick="detTab('yara')" style="border-color:#a855f7;color:#d8b4fe">YARA Scan & Rules</button>
+    <button onclick="detRefresh()" style="margin-left:auto">Refresh</button>
+    <button onclick="detClear()">Clear</button>
+    <button onclick="detClose()">×</button>
+  </div>
+  <div class="dt-meta" id="dtMeta">Loading detection engine...</div>
+  <div id="dtBody"></div>
+</div>
+
+<script>
+(function initCaprunDetect(){
+  let detData = null;
+  let curTab = 'alerts';
+
+  window.detOpen = function(){
+    document.getElementById('capDetectModal').classList.add('open');
+    detRefresh();
+  };
+  window.detClose = function(){
+    document.getElementById('capDetectModal').classList.remove('open');
+  };
+  window.detTab = function(t){
+    curTab = t;
+    detRender();
+  };
+  window.detClear = async function(){
+    await fetch('/api/detect/clear', { method:'POST' });
+    detRefresh();
+  };
+  window.detRefresh = async function(){
+    try{
+      const r = await fetch('/api/detect/summary');
+      detData = await r.json();
+      if(detData && detData.ok){
+        document.getElementById('dtMeta').innerHTML =
+          `YARA Rules: <b style="color:#d8b4fe">${detData.rule_count}</b> | ` +
+          `Alerts: <b style="color:#fb7185">${detData.alert_count}</b> | ` +
+          `JA4 Sightings: <b style="color:#38bdf8">${detData.ja4_count}</b> | ` +
+          `Beacons: <b style="color:#fbbf24">${detData.beacon_count}</b>`;
+        detRender();
+      }
+    }catch(e){}
+  };
+
+  window.detRunScan = async function(){
+    const fp = (document.getElementById('dtFilePath')?.value || '').trim();
+    const txt = document.getElementById('dtScanText')?.value || '';
+    const out = document.getElementById('dtScanOut');
+    out.textContent = 'Scanning...';
+    const r = await fetch('/api/detect/scan', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ file_path: fp, text: txt, target: fp || 'pasted-payload' })
+    });
+    const d = await r.json();
+    if(!d.ok){
+      out.innerHTML = `<span style="color:#f43f5e">${d.error}</span>`;
+      return;
+    }
+    if(!d.hit_count){
+      out.innerHTML = `<span style="color:#34d399">CLEAN — 0 YARA hits across ${d.bytes_scanned} bytes.</span>`;
+    } else {
+      out.innerHTML = `<b style="color:#fb7185">${d.hit_count} YARA HIT(S):</b><br>` +
+        d.hits.map(h => `[${h.severity}] <b>${h.rule_or_sig}</b> — ${h.detail}`).join('<br>');
+    }
+    detRefresh();
+  };
+
+  window.detAddRule = async function(){
+    const rule = document.getElementById('dtNewRule')?.value || '';
+    const out = document.getElementById('dtRuleOut');
+    const r = await fetch('/api/detect/rules', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ rule })
+    });
+    const d = await r.json();
+    out.innerHTML = d.ok
+      ? `<span style="color:#34d399">Saved & hot-reloaded (${d.rule_count} rules active).</span>`
+      : `<span style="color:#f43f5e">${d.error}</span>`;
+    if(d.ok) detRefresh();
+  };
+
+  function sevColor(s){
+    return s === 'CRITICAL' ? '#f43f5e' : (s === 'HIGH' ? '#fb923c' : (s === 'WARN' ? '#fbbf24' : '#38bdf8'));
+  }
+
+  function detRender(){
+    const body = document.getElementById('dtBody');
+    if(!detData || !body) return;
+    if(curTab === 'alerts'){
+      const list = detData.alerts || [];
+      body.innerHTML = list.length ? list.map(a =>
+        `<div class="dt-card">
+          <div><b style="color:${sevColor(a.severity)}">[${a.severity}] ${a.kind}</b> <b style="color:#f8fafc">${a.rule_or_sig}</b> <span style="color:#64748b">(${a.source} → ${a.target})</span></div>
+          <div style="color:#cbd5e1">${a.detail}</div>
+        </div>`
+      ).join('') : '<div style="color:#64748b;padding:12px">No alerts triggered yet. Wisp TLS traffic and Hybrid Browser fetches are scanned automatically.</div>';
+    } else if(curTab === 'ja4'){
+      const list = detData.ja4 || [];
+      body.innerHTML = list.length ? list.map(j =>
+        `<div class="dt-card">
+          <div><b style="color:#38bdf8">${j.ja4}</b> <span style="color:${sevColor(j.severity)}">[${j.severity}] ${j.classification}</span></div>
+          <div style="color:#94a3b8">Dest: ${j.dest}:${j.port} | SNI: <b>${j.sni}</b> | TLS ${j.tls_ver} | ALPN: ${j.alpn}</div>
+        </div>`
+      ).join('') : '<div style="color:#64748b;padding:12px">No JA4 ClientHello handshakes captured yet. Run curl/wget inside Tab 13 SandboxOS to see live JA4 fingerprints.</div>';
+    } else if(curTab === 'beacons'){
+      const list = detData.beacons || [];
+      body.innerHTML = list.length ? list.map(b =>
+        `<div class="dt-card">
+          <div><b style="color:#fbbf24">${b.dest}:${b.port}</b> — ${b.count} callbacks</div>
+          <div style="color:#94a3b8">Mean Interval: <b>${b.avg_interval_s}s</b> | Jitter CV: <b>${b.jitter_cv_pct}%</b></div>
+        </div>`
+      ).join('') : '<div style="color:#64748b;padding:12px">No periodic C2 beacons detected (requires ≥4 callbacks to the same host:port).</div>';
+    } else {
+      const rules = detData.rules || [];
+      body.innerHTML = `
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+          <div style="border:1px solid #1e293b;border-radius:6px;padding:10px;background:#070d1a">
+            <b style="color:#d8b4fe">LIVE YARA SCANNER</b>
+            <input id="dtFilePath" placeholder="Optional host file path (e.g. /tmp/sample.bin)" style="width:100%;margin:6px 0;background:#020617;color:#e2e8f0;border:1px solid #334155;padding:5px;font-family:monospace;font-size:11px">
+            <textarea id="dtScanText" rows="5" placeholder="Or paste script / payload text here..." style="width:100%;background:#020617;color:#e2e8f0;border:1px solid #334155;padding:6px;font-family:monospace;font-size:11px"></textarea>
+            <button onclick="detRunScan()" style="margin-top:6px;border-color:#a855f7;color:#d8b4fe">Run YARA Scan</button>
+            <div id="dtScanOut" style="margin-top:8px"></div>
+          </div>
+          <div style="border:1px solid #1e293b;border-radius:6px;padding:10px;background:#070d1a">
+            <b style="color:#38bdf8">ADD CUSTOM .YAR RULE (HOT-RELOAD)</b>
+            <textarea id="dtNewRule" rows="7" style="width:100%;margin:6px 0;background:#020617;color:#e2e8f0;border:1px solid #334155;padding:6px;font-family:monospace;font-size:11px">rule Custom_Suspicious_Domain {\n  meta:\n    severity = "HIGH"\n    description = "Flags custom IOC string"\n  strings:\n    $a = "evil-c2.example" nocase\n  condition:\n    any of them\n}</textarea>
+            <button onclick="detAddRule()" style="border-color:#38bdf8;color:#7dd3fc">Save & Reload Rule</button>
+            <div id="dtRuleOut" style="margin-top:8px"></div>
+          </div>
+        </div>
+        <div style="margin-top:12px">
+          <b style="color:#94a3b8">LOADED RULES (${rules.length}):</b>
+          ${rules.map(r => `<div class="dt-card"><div><b style="color:${sevColor(r.severity)}">[${r.severity}]</b> <b>${r.name}</b> <span style="color:#64748b">(${r.pattern_count} patterns, ${r.condition})</span></div><div style="color:#94a3b8">${r.description}</div></div>`).join('')}
+        </div>`;
+    }
+  }
+})();
+</script>
+
+
+
+<div id="capRbacModal">
+  <div class="rb-bar">
+    <b style="color:#22d3ee;letter-spacing:.05em">CAPRUN // RBAC & SCOPED API TOKENS</b>
+    <button id="rbModeBtn" onclick="rbacToggleMode()" style="border-color:#fbbf24;color:#fde68a">Mode: AUDIT</button>
+    <button onclick="rbacRefresh()" style="margin-left:auto">Refresh</button>
+    <button onclick="rbacClose()">×</button>
+  </div>
+  <div class="rb-meta">
+    <span id="rbWho">Identity: loading...</span>
+    <span id="rbPath">Policy: ~/.local/share/caprun/rbac/</span>
+  </div>
+  <div id="rbBody">
+    <div class="rb-grid">
+      <div class="rb-box">
+        <b style="color:#67e8f9">ACTIVE BROWSER SESSION TOKEN</b>
+        <div style="color:#94a3b8;margin:4px 0 6px">Attached automatically to all OpsDeck API calls, Hybrid Browser iframes, and Case Exports.</div>
+        <div style="display:flex;gap:6px">
+          <input id="rbActiveTok" type="password" placeholder="Paste cap_admin_... or cap_analyst_... token" style="flex:1">
+          <button onclick="rbacSaveSession()" style="border-color:#10b981;color:#6ee7b7">Set</button>
+          <button onclick="rbacClearSession()">Clear</button>
+        </div>
+        <div id="rbSessionMsg" style="margin-top:6px;color:#94a3b8"></div>
+      </div>
+
+      <div class="rb-box">
+        <b style="color:#d8b4fe">MINT SCOPED API TOKEN (ADMIN)</b>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+          <input id="rbMintLabel" placeholder="Label (e.g. soc-analyst-1)">
+          <input id="rbMintOp" placeholder="Operator name (e.g. anthony)">
+          <select id="rbMintRole">
+            <option value="ADMIN">ADMIN (Full Control)</option>
+            <option value="ANALYST" selected>ANALYST (Ops + Browser + AI)</option>
+            <option value="AUDITOR">AUDITOR (Read-Only + Exports)</option>
+          </select>
+          <input id="rbMintTtl" type="number" min="0" value="0" placeholder="TTL hours (0=never)">
+        </div>
+        <div style="margin-top:6px;display:flex;gap:6px;align-items:center">
+          <button onclick="rbacMint()" style="border-color:#a855f7;color:#d8b4fe">Mint Token</button>
+          <span style="color:#64748b">Shown once — only SHA-256 hash is stored</span>
+        </div>
+        <div id="rbMintedOut" style="margin-top:6px;word-break:break-all"></div>
+      </div>
+    </div>
+
+    <div style="margin-top:12px" class="rb-grid">
+      <div class="rb-box">
+        <b style="color:#38bdf8">ISSUED TOKENS</b>
+        <div id="rbTokenList" style="margin-top:6px"></div>
+      </div>
+      <div class="rb-box">
+        <b style="color:#fbbf24">RECENT ACCESS & AUDIT DECISIONS</b>
+        <div id="rbEventList" style="margin-top:6px"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function initCaprunRbac(){
+  const STORAGE_KEY = 'caprun_rbac_token';
+
+  function syncCookie(tok){
+    if(tok){
+      document.cookie = 'caprun_token=' + encodeURIComponent(tok) + '; path=/; SameSite=Strict';
+    } else {
+      document.cookie = 'caprun_token=; path=/; Max-Age=0; SameSite=Strict';
+    }
+  }
+
+  // Non-invasive fetch wrapper so all existing tabs carry X-Caprun-Token automatically
+  const origFetch = window.fetch.bind(window);
+  window.fetch = function(input, init){
+    const tok = localStorage.getItem(STORAGE_KEY) || '';
+    const url = (typeof input === 'string') ? input : (input && input.url ? input.url : '');
+    if(tok && (url.startsWith('/api/') || url.startsWith(location.origin + '/api/'))){
+      const opts = Object.assign({}, init || {});
+      const hdrs = new Headers(opts.headers || (input instanceof Request ? input.headers : undefined));
+      if(!hdrs.has('X-Caprun-Token') && !hdrs.has('Authorization')){
+        hdrs.set('X-Caprun-Token', tok);
+      }
+      opts.headers = hdrs;
+      return origFetch(input, opts);
+    }
+    return origFetch(input, init);
+  };
+
+  // Sync cookie on load if token exists
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if(saved) syncCookie(saved);
+
+  let rbState = null;
+
+  window.rbacOpen = function(){
+    document.getElementById('capRbacModal').classList.add('open');
+    document.getElementById('rbActiveTok').value = localStorage.getItem(STORAGE_KEY) || '';
+    rbacRefresh();
+  };
+  window.rbacClose = function(){
+    document.getElementById('capRbacModal').classList.remove('open');
+  };
+
+  window.rbacSaveSession = function(){
+    const tok = (document.getElementById('rbActiveTok').value || '').trim();
+    if(!tok) return rbacClearSession();
+    localStorage.setItem(STORAGE_KEY, tok);
+    syncCookie(tok);
+    document.getElementById('rbSessionMsg').innerHTML = '<span style="color:#34d399">Session token saved & synced.</span>';
+    rbacRefresh();
+  };
+
+  window.rbacClearSession = function(){
+    localStorage.removeItem(STORAGE_KEY);
+    syncCookie('');
+    document.getElementById('rbActiveTok').value = '';
+    document.getElementById('rbSessionMsg').innerHTML = '<span style="color:#fbbf24">Session token cleared.</span>';
+    rbacRefresh();
+  };
+
+  window.rbacRefresh = async function(){
+    try{
+      const wr = await fetch('/api/rbac/whoami');
+      const wd = await wr.json();
+      const id = wd.identity || {};
+      const btn = document.getElementById('capRbacBtn');
+      if(btn){
+        btn.textContent = wd.enforce ? 'RBAC: ON' : 'RBAC';
+        btn.style.background = wd.enforce ? '#164e63' : '';
+      }
+      document.getElementById('rbWho').innerHTML =
+        `Operator: <b style="color:#f8fafc">${id.operator || 'anonymous'}</b> | Role: <b style="color:#22d3ee">${id.role || 'NONE'}</b> | Mode: <b style="color:${wd.enforce?'#34d399':'#fbbf24'}">${wd.mode}</b>`;
+
+      const mBtn = document.getElementById('rbModeBtn');
+      mBtn.textContent = 'Mode: ' + wd.mode + (wd.enforce ? ' (Click for AUDIT)' : ' (Click to ENFORCE)');
+      mBtn.style.borderColor = wd.enforce ? '#10b981' : '#fbbf24';
+      mBtn.style.color = wd.enforce ? '#6ee7b7' : '#fde68a';
+
+      const sr = await fetch('/api/rbac/status');
+      const sd = await sr.json();
+      if(!sd.ok){
+        document.getElementById('rbTokenList').innerHTML = `<div style="color:#f43f5e">${sd.error || 'ADMIN token required to view policy'}</div>`;
+        document.getElementById('rbEventList').innerHTML = '';
+        return;
+      }
+      rbState = sd;
+      document.getElementById('rbPath').textContent = 'Bootstrap key: ' + (sd.bootstrap_file || '');
+      document.getElementById('rbTokenList').innerHTML = (sd.tokens || []).map(t => {
+        const st = t.revoked ? '<b style="color:#f43f5e">REVOKED</b>' : '<b style="color:#34d399">ACTIVE</b>';
+        const revBtn = t.revoked ? '' : `<button onclick="rbacRevoke('${t.id}')" style="padding:2px 6px;font-size:10px;border-color:#f43f5e;color:#fda4af">Revoke</button>`;
+        return `<div class="rb-row">
+          <div><b style="color:#38bdf8">${t.role}</b> <b>${t.label}</b> (${t.operator})<div style="color:#64748b;font-size:10px">${t.id} • ${t.prefix}… • ${st}</div></div>
+          ${revBtn}
+        </div>`;
+      }).join('') || '<div style="color:#64748b">No tokens issued.</div>';
+
+      document.getElementById('rbEventList').innerHTML = (sd.events || []).slice(0, 30).map(e => {
+        const dc = e.decision.startsWith('DENY') ? '#f43f5e' : (e.decision === 'ALLOW' ? '#34d399' : '#fbbf24');
+        return `<div class="rb-row">
+          <div><b style="color:${dc}">${e.decision}</b> <span style="color:#94a3b8">${e.method}</span> ${e.path}<div style="color:#64748b;font-size:10px">${e.operator} (${e.role}) — ${e.reason}</div></div>
+        </div>`;
+      }).join('') || '<div style="color:#64748b">No access events recorded yet.</div>';
+    }catch(e){}
+  };
+
+  window.rbacToggleMode = async function(){
+    const wr = await fetch('/api/rbac/whoami');
+    const wd = await wr.json();
+    const nextEnforce = !wd.enforce;
+    if(nextEnforce && (!wd.identity || wd.identity.role !== 'ADMIN')){
+      alert('Set an active ADMIN token in your browser session first (see ~/.local/share/caprun/rbac/bootstrap-admin.token or mint an ADMIN token below) before enabling ENFORCE mode.');
+      return;
+    }
+    const r = await fetch('/api/rbac/mode', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ enforce: nextEnforce })
+    });
+    const d = await r.json();
+    if(!d.ok) alert(d.error || 'Failed switching mode');
+    rbacRefresh();
+  };
+
+  window.rbacMint = async function(){
+    const label = document.getElementById('rbMintLabel').value || '';
+    const operator = document.getElementById('rbMintOp').value || '';
+    const role = document.getElementById('rbMintRole').value || 'ANALYST';
+    const ttl_hours = parseInt(document.getElementById('rbMintTtl').value || '0', 10) || 0;
+    const r = await fetch('/api/rbac/tokens', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ label, operator, role, ttl_hours })
+    });
+    const d = await r.json();
+    const out = document.getElementById('rbMintedOut');
+    if(!d.ok){
+      out.innerHTML = `<span style="color:#f43f5e">${d.error || 'Mint failed'}</span>`;
+      return;
+    }
+    out.innerHTML = `<div style="padding:6px;background:#020617;border:1px solid #a855f7;border-radius:4px">
+      <div style="color:#34d399;margin-bottom:3px">Minted ${d.record.role} token (copy now):</div>
+      <code style="color:#fde68a">${d.token}</code>
+      <button onclick="document.getElementById('rbActiveTok').value='${d.token}';rbacSaveSession()" style="margin-left:6px;padding:2px 6px;font-size:10px">Use Now</button>
+    </div>`;
+    rbacRefresh();
+  };
+
+  window.rbacRevoke = async function(id){
+    const r = await fetch('/api/rbac/revoke', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ id })
+    });
+    const d = await r.json();
+    if(!d.ok) alert(d.error || 'Revoke failed');
+    rbacRefresh();
+  };
+
+  window.addEventListener('DOMContentLoaded', () => {
+    fetch('/api/rbac/whoami').then(r => r.json()).then(wd => {
+      const btn = document.getElementById('capRbacBtn');
+      if(btn && wd.enforce){ btn.textContent = 'RBAC: ON'; btn.style.background = '#164e63'; }
+    }).catch(()=>{});
+  });
+})();
+</script>
+
+
+
+<div id="capSoarModal">
+  <div class="sr-bar">
+    <b style="color:#d8b4fe;letter-spacing:.05em">CAPRUN // SOAR PLAYBOOKS & STIX 2.1 THREAT INTEL</b>
+    <button onclick="soarTab('playbooks')" style="border-color:#a855f7;color:#d8b4fe">Playbooks</button>
+    <button onclick="soarTab('feeds')" style="border-color:#38bdf8;color:#7dd3fc">IOCs & STIX 2.1 Sync</button>
+    <button onclick="soarTab('log')" style="border-color:#fbbf24;color:#fde68a">Execution Log</button>
+    <button onclick="soarDrill()" style="border-color:#f43f5e;color:#fda4af" title="Trigger a simulated CRITICAL YARA alert to verify autonomous containment">Run Drill</button>
+    <button onclick="soarRefresh()" style="margin-left:auto">Refresh</button>
+    <button onclick="soarClose()">×</button>
+  </div>
+  <div class="sr-meta" id="srMeta">Loading SOAR engine...</div>
+  <div id="srBody"></div>
+</div>
+
+<script>
+(function initCaprunSoar(){
+  let srData = null;
+  let srTab = 'playbooks';
+
+  window.soarOpen = function(){
+    document.getElementById('capSoarModal').classList.add('open');
+    soarRefresh();
+  };
+  window.soarClose = function(){
+    document.getElementById('capSoarModal').classList.remove('open');
+  };
+  window.soarTab = function(t){
+    srTab = t;
+    soarRender();
+  };
+  window.soarRefresh = async function(){
+    try{
+      const r = await fetch('/api/soar/summary');
+      srData = await r.json();
+      if(srData && srData.ok){
+        document.getElementById('srMeta').innerHTML =
+          `Active IOCs: <b style="color:#38bdf8">${srData.ioc_count}</b> | ` +
+          `Playbooks: <b style="color:#d8b4fe">${srData.playbook_count}</b> | ` +
+          `Autonomous Executions: <b style="color:#fbbf24">${srData.execution_count}</b>`;
+        soarRender();
+      }
+    }catch(e){}
+  };
+
+  window.soarTogglePb = async function(id, enabled){
+    await fetch('/api/soar/playbook/toggle', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ id, enabled })
+    });
+    soarRefresh();
+  };
+
+  window.soarAddPb = async function(){
+    const name = document.getElementById('srPbName')?.value || '';
+    const trigger_kind = document.getElementById('srPbTrig')?.value || 'ANY';
+    const min_severity = document.getElementById('srPbSev')?.value || 'HIGH';
+    const action = document.getElementById('srPbAct')?.value || 'SINKHOLE_SANDBOX';
+    const r = await fetch('/api/soar/playbook/add', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ name, trigger_kind, min_severity, action })
+    });
+    const d = await r.json();
+    if(!d.ok) alert(d.error || 'Failed adding playbook');
+    soarRefresh();
+  };
+
+  window.soarSaveWebhook = async function(){
+    const url = document.getElementById('srWebhook')?.value || '';
+    const r = await fetch('/api/soar/webhook', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ url })
+    });
+    const d = await r.json();
+    const out = document.getElementById('srWhOut');
+    if(out) out.innerHTML = d.ok ? '<span style="color:#34d399">Webhook saved.</span>' : `<span style="color:#f43f5e">${d.error}</span>`;
+  };
+
+  window.soarSync = async function(preset){
+    const url = document.getElementById('srFeedUrl')?.value || '';
+    const stix_or_text = preset === 'paste' ? (document.getElementById('srStixText')?.value || '') : '';
+    const out = document.getElementById('srSyncOut');
+    if(out) out.textContent = 'Syncing threat feed...';
+    const r = await fetch('/api/soar/sync', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ preset: preset === 'paste' ? 'stix-paste' : preset, url, stix_or_text })
+    });
+    const d = await r.json();
+    if(out){
+      out.innerHTML = d.ok
+        ? `<span style="color:#34d399">Synced ${d.feed}: +${d.added} new IOCs (total ${d.total}).</span>`
+        : `<span style="color:#f43f5e">${d.error}</span>`;
+    }
+    soarRefresh();
+  };
+
+  window.soarAddIoc = async function(){
+    const indicator = document.getElementById('srNewIoc')?.value || '';
+    const r = await fetch('/api/soar/ioc/add', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ indicator, feed: 'manual' })
+    });
+    const d = await r.json();
+    if(!d.ok) alert(d.error || 'Invalid IOC');
+    soarRefresh();
+  };
+
+  window.soarDelIoc = async function(indicator){
+    await fetch('/api/soar/ioc/remove', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ indicator, feed: '' })
+    });
+    soarRefresh();
+  };
+
+  window.soarDrill = async function(){
+    await fetch('/api/soar/test', { method:'POST' });
+    srTab = 'log';
+    soarRefresh();
+  };
+
+  function soarRender(){
+    const body = document.getElementById('srBody');
+    if(!srData || !body) return;
+    if(srTab === 'playbooks'){
+      const pbs = srData.playbooks || [];
+      body.innerHTML = `
+        <div class="sr-grid">
+          <div class="sr-box">
+            <b style="color:#d8b4fe">AUTONOMOUS PLAYBOOKS</b>
+            <div style="margin-top:6px">
+              ${pbs.map(p => `<div class="sr-row">
+                <div>
+                  <b style="color:${p.enabled?'#34d399':'#64748b'}">${p.name}</b>
+                  <div style="color:#94a3b8;font-size:10px">IF ${p.trigger_kind} >= ${p.min_severity} → <b style="color:#fbbf24">${p.action}</b> (hits: ${p.hits})</div>
+                </div>
+                <button onclick="soarTogglePb('${p.id}', ${!p.enabled})" style="padding:2px 7px;font-size:10px">${p.enabled ? 'Disable' : 'Enable'}</button>
+              </div>`).join('')}
+            </div>
+          </div>
+          <div class="sr-box">
+            <b style="color:#38bdf8">CREATE PLAYBOOK</b>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px">
+              <input id="srPbName" placeholder="Playbook name" style="grid-column:1 / -1">
+              <select id="srPbTrig">
+                <option value="YARA">Trigger: YARA</option>
+                <option value="JA4">Trigger: JA4</option>
+                <option value="BEACON">Trigger: BEACON</option>
+                <option value="IOC">Trigger: IOC</option>
+                <option value="ANY">Trigger: ANY</option>
+              </select>
+              <select id="srPbSev">
+                <option value="CRITICAL">Min: CRITICAL</option>
+                <option value="HIGH" selected>Min: HIGH</option>
+                <option value="MEDIUM">Min: MEDIUM</option>
+                <option value="WARN">Min: WARN</option>
+              </select>
+              <select id="srPbAct" style="grid-column:1 / -1">
+                <option value="SINKHOLE_SANDBOX">Action: Switch SandboxOS to SINKHOLE</option>
+                <option value="AIRGAP_SANDBOX">Action: Switch SandboxOS to AIR-GAP</option>
+                <option value="BLOCK_IOC">Action: Add Target to Live IOC Blocklist</option>
+                <option value="WEBHOOK">Action: Dispatch Outbound Webhook</option>
+                <option value="LOG_INCIDENT">Action: Log High-Priority Vault Incident</option>
+              </select>
+            </div>
+            <button onclick="soarAddPb()" style="margin-top:6px;border-color:#38bdf8;color:#7dd3fc">Add Playbook</button>
+            <div style="margin-top:12px;border-top:1px solid #1e293b;padding-top:10px">
+              <b style="color:#fbbf24">OUTBOUND ALERT WEBHOOK</b>
+              <div style="display:flex;gap:6px;margin-top:6px">
+                <input id="srWebhook" value="${srData.webhook_url || ''}" placeholder="https://hooks.slack.com/... or SIEM endpoint" style="flex:1">
+                <button onclick="soarSaveWebhook()" style="border-color:#fbbf24;color:#fde68a">Save</button>
+              </div>
+              <div id="srWhOut" style="margin-top:4px"></div>
+            </div>
+          </div>
+        </div>`;
+    } else if(srTab === 'feeds'){
+      const iocs = srData.iocs || [];
+      body.innerHTML = `
+        <div class="sr-grid">
+          <div class="sr-box">
+            <b style="color:#38bdf8">1-CLICK THREAT FEED SYNC</b>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">
+              <button onclick="soarSync('feodo')" style="border-color:#10b981;color:#6ee7b7">Sync Abuse.ch Feodo (C2 IPs)</button>
+              <button onclick="soarSync('urlhaus')" style="border-color:#38bdf8;color:#7dd3fc">Sync Abuse.ch URLhaus</button>
+            </div>
+            <div style="display:flex;gap:6px;margin-top:6px">
+              <input id="srFeedUrl" placeholder="Custom TAXII / STIX / plaintext feed URL" style="flex:1">
+              <button onclick="soarSync('custom')">Fetch URL</button>
+            </div>
+            <textarea id="srStixText" rows="5" placeholder='Or paste STIX 2.1 JSON bundle or newline IPs/domains here...' style="width:100%;margin-top:8px"></textarea>
+            <button onclick="soarSync('paste')" style="margin-top:6px;border-color:#a855f7;color:#d8b4fe">Import STIX 2.1 / Text</button>
+            <div id="srSyncOut" style="margin-top:6px"></div>
+          </div>
+          <div class="sr-box">
+            <b style="color:#fbbf24">ACTIVE BLOCKLIST (${srData.ioc_count} IOCs — Enforced on Wisp & Browser)</b>
+            <div style="display:flex;gap:6px;margin:6px 0">
+              <input id="srNewIoc" placeholder="Add domain or IP (e.g. evil-c2.org)" style="flex:1">
+              <button onclick="soarAddIoc()" style="border-color:#f43f5e;color:#fda4af">Block</button>
+            </div>
+            <div style="max-height:260px;overflow:auto">
+              ${iocs.map(i => `<div class="sr-row">
+                <div><b style="color:#f8fafc">${i.indicator}</b> <span style="color:#64748b">[${i.kind} • ${i.feed}]</span></div>
+                <button onclick="soarDelIoc('${i.indicator}')" style="padding:2px 6px;font-size:10px">×</button>
+              </div>`).join('') || '<div style="color:#64748b">No IOCs loaded yet. Click a feed sync button or add a domain/IP.</div>'}
+            </div>
+          </div>
+        </div>`;
+    } else {
+      const execs = srData.executions || [];
+      body.innerHTML = execs.length ? execs.map(e =>
+        `<div class="sr-row">
+          <div>
+            <b style="color:#fbbf24">${e.playbook_name}</b> <span style="color:#64748b">(${new Date(e.ts*1000).toLocaleTimeString()})</span>
+            <div style="color:#94a3b8">${e.trigger} on <b>${e.target}</b> → <b style="color:#34d399">${e.outcome}</b></div>
+          </div>
+        </div>`
+      ).join('') : '<div style="color:#64748b;padding:12px">No autonomous playbook executions yet. Click "Run Drill" to test containment live.</div>';
+    }
+  }
+})();
+</script>
+
+
+
+<div id="capFleetModal">
+  <div class="fl-bar">
+    <b style="color:#38bdf8;letter-spacing:.05em">CAPRUN // DISTRIBUTED FLEET CONTROL PLANE</b>
+    <button onclick="fleetTab('nodes')" style="border-color:#38bdf8;color:#7dd3fc">Sensors</button>
+    <button onclick="fleetTab('flows')" style="border-color:#10b981;color:#6ee7b7">Fleet Flows</button>
+    <button onclick="fleetTab('results')" style="border-color:#fbbf24;color:#fde68a">Task Results</button>
+    <button onclick="fleetRefresh()" style="margin-left:auto">Refresh</button>
+    <button onclick="fleetClose()">×</button>
+  </div>
+  <div class="fl-meta" id="flMeta">Loading fleet status...</div>
+  <div style="padding:7px 12px;background:#020617;border-bottom:1px solid #1e293b;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+    <span style="color:#94a3b8">Deploy sensor on any Linux host:</span>
+    <code id="flCmd" style="color:#6ee7b7;flex:1;word-break:break-all"></code>
+    <button onclick="fleetCopyCmd()" style="padding:2px 7px;font-size:10px">Copy</button>
+  </div>
+  <div id="flBody"></div>
+</div>
+
+<script>
+(function initCaprunFleet(){
+  let flData = null;
+  let flTab = 'nodes';
+  let flTimer = null;
+
+  function buildAgentCmd(){
+    const origin = location.origin;
+    const extra = location.protocol === 'https:' ? ' --insecure' : '';
+    const tok = localStorage.getItem('caprun_rbac_token') || '';
+    const tokArg = tok ? ` --token "${tok}"` : '';
+    return `./caprun agent --master ${origin}${extra}${tokArg} --name $(hostname)`;
+  }
+
+  window.fleetOpen = function(){
+    document.getElementById('capFleetModal').classList.add('open');
+    document.getElementById('flCmd').textContent = buildAgentCmd();
+    fleetRefresh();
+    if(!flTimer) flTimer = setInterval(() => {
+      if(document.getElementById('capFleetModal').classList.contains('open')) fleetRefresh();
+    }, 5000);
+  };
+  window.fleetClose = function(){
+    document.getElementById('capFleetModal').classList.remove('open');
+  };
+  window.fleetTab = function(t){
+    flTab = t;
+    fleetRender();
+  };
+  window.fleetCopyCmd = function(){
+    const txt = document.getElementById('flCmd').textContent;
+    if(navigator.clipboard) navigator.clipboard.writeText(txt);
+  };
+
+  window.fleetRefresh = async function(){
+    try{
+      const r = await fetch('/api/fleet/summary');
+      flData = await r.json();
+      if(flData && flData.ok){
+        document.getElementById('flMeta').innerHTML =
+          `Online Sensors: <b style="color:#34d399">${flData.online_count}</b> / <b>${flData.node_count}</b> | ` +
+          `Captured Remote Flows: <b style="color:#38bdf8">${flData.flow_count}</b> | ` +
+          `Task Results: <b style="color:#fbbf24">${(flData.results||[]).length}</b>`;
+        fleetRender();
+      }
+    }catch(e){}
+  };
+
+  window.fleetTask = async function(node_id, command){
+    let arg = '';
+    if(command === 'SCAN_FILE'){
+      arg = prompt('Enter remote file path on ' + node_id + ' to read & YARA-scan (e.g. /etc/hosts or /tmp/drop.sh):', '/tmp/test.sh') || '';
+      if(!arg) return;
+    }
+    const r = await fetch('/api/fleet/task', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ node_id, command, arg })
+    });
+    const d = await r.json();
+    if(!d.ok) alert(d.error || 'Task failed');
+    else {
+      flTab = 'results';
+      fleetRefresh();
+    }
+  };
+
+  window.fleetRemove = async function(node_id){
+    await fetch('/api/fleet/remove', {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ node_id })
+    });
+    fleetRefresh();
+  };
+
+  function fleetRender(){
+    const body = document.getElementById('flBody');
+    if(!flData || !body) return;
+    if(flTab === 'nodes'){
+      const nodes = flData.nodes || [];
+      body.innerHTML = nodes.length ? nodes.map(n => {
+        const sc = n.status === 'ONLINE' ? '#34d399' : (n.status === 'STALE' ? '#fbbf24' : '#f43f5e');
+        return `<div class="fl-card">
+          <div>
+            <div><b style="color:${sc}">[${n.status}]</b> <b style="color:#f8fafc">${n.hostname}</b> <span style="color:#64748b">(${n.node_id})</span></div>
+            <div style="color:#94a3b8;margin-top:3px">IP: <b>${n.ip}</b> | ${n.os}/${n.arch} | Load: <b>${n.load_1m}</b> | RAM: <b>${n.mem_used_pct}%</b> | Conns: <b>${n.open_conns}</b> | Seen ${n.age_s}s ago</div>
+          </div>
+          <div style="display:flex;gap:5px;flex-wrap:wrap">
+            <button onclick="fleetTask('${n.node_id}','PING')" style="padding:3px 7px;font-size:10px;border-color:#10b981;color:#6ee7b7">Ping</button>
+            <button onclick="fleetTask('${n.node_id}','SNAPSHOT')" style="padding:3px 7px;font-size:10px;border-color:#38bdf8;color:#7dd3fc">Snapshot</button>
+            <button onclick="fleetTask('${n.node_id}','SCAN_FILE')" style="padding:3px 7px;font-size:10px;border-color:#a855f7;color:#d8b4fe">YARA Scan File</button>
+            <button onclick="fleetRemove('${n.node_id}')" style="padding:3px 7px;font-size:10px">×</button>
+          </div>
+        </div>`;
+      }).join('') : '<div style="color:#64748b;padding:12px">No remote sensors connected yet. Copy the launch command above and run it on any Linux host (or locally to test).</div>';
+    } else if(flTab === 'flows'){
+      const flows = flData.flows || [];
+      body.innerHTML = flows.length ? flows.map(f => {
+        const vc = f.verdict === 'SOAR-IOC' ? '#f43f5e' : '#34d399';
+        return `<div class="fl-row">
+          <span style="color:#64748b">${new Date(f.ts*1000).toLocaleTimeString()}</span>
+          <b style="color:#38bdf8">${f.hostname}</b> → <b style="color:#f8fafc">${f.dest_ip}:${f.dest_port}</b>
+          <span style="color:#94a3b8">(${f.proto}/${f.state})</span>
+          <b style="color:${vc};margin-left:6px">[${f.verdict}]</b>
+        </div>`;
+      }).join('') : '<div style="color:#64748b;padding:12px">No remote outbound flows ingested yet.</div>';
+    } else {
+      const res = flData.results || [];
+      body.innerHTML = res.length ? res.map(r =>
+        `<div class="fl-row">
+          <div><b style="color:${r.ok?'#34d399':'#f43f5e'}">[${r.command}]</b> <b>${r.node_id}</b> <span style="color:#64748b">(${r.task_id} • ${new Date(r.ts*1000).toLocaleTimeString()})</span></div>
+          <div style="color:#cbd5e1;margin-top:2px;word-break:break-all">${r.output}</div>
+        </div>`
+      ).join('') : '<div style="color:#64748b;padding:12px">No task results yet. Click Ping, Snapshot, or YARA Scan File on an online sensor.</div>';
+    }
+  }
 })();
 </script>
 

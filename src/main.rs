@@ -16,6 +16,12 @@ mod forge;
 mod silicon_suite;
 mod sandbox;
 mod browser;
+mod tls_ca;
+mod store;
+mod detect;
+mod rbac;
+mod soar;
+mod fleet;
 
 use anyhow::{bail, Context, Result};
 use blake3::Hasher;
@@ -543,6 +549,11 @@ fn cmd_worker(fuel: u64, seed: i32, allow_vulkan: bool, test_escape: bool) -> Re
 }
 
 fn main() -> Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("agent") {
+        tokio::runtime::Runtime::new().unwrap().block_on(crate::fleet::run_agent_cli());
+        return Ok(());
+    }
+
     match Cli::parse().cmd {
         Cmd::Put { path } => cmd_put(path),
         Cmd::Run {
